@@ -24,11 +24,13 @@ from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util, slugify
 
-from ..const import CONF_CAMERA, DOMAIN
+from ..const import CONF_CAMERA, DOMAIN, PRO_URL
+from ..pro import is_pro
 from ..providers.base import Source
 from .pipeline import detection_key, get_pipeline
 from .views import MAX_PHOTO
 
+FREE_PEOPLE = 2  # known people without Pro; more photos of them are always fine
 DETECTION = vol.Match(r"^[0-9a-f]{24}$")  # detection ids are 24 hex characters; nothing else may reach a file path
 PHOTO = vol.Schema(
     {
@@ -131,6 +133,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
     """Register the actions (once per Home Assistant run)."""
 
     async def enroll_face(call: ServiceCall) -> ServiceResponse:
+        if not is_pro(hass):
+            pro = {"translation_domain": DOMAIN, "translation_placeholders": {"url": PRO_URL}}
+            if "detection" in call.data:
+                raise ServiceValidationError(translation_key="pro_teach", **pro)
+            known = {person["name"].casefold() for person in (await _vision(hass, "GET", "/people"))["people"]}
+            if call.data["name"].casefold() not in known and len(known) >= FREE_PEOPLE:
+                raise ServiceValidationError(translation_key="pro_people", **pro)
         photo = await _picture(hass, call.data)
         force = "?force=1" if call.data["force"] else ""
         return await _vision(hass, "POST", f"/people/{quote(call.data['name'], safe='')}{force}", photo)

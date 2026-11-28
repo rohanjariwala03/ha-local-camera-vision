@@ -9,12 +9,12 @@ from homeassistant.const import CONF_PASSWORD, CONF_URL, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
 from ...ai.pipeline import get_pipeline
-from ...const import CONF_VISION_TOKEN
+from ...const import CONF_PRO_KEY, CONF_VISION_TOKEN
 from . import LocalConfigEntry
 
 # The address can name the camera's private host and path (an RTSP entry's unique ID is that address too);
 # the user name is half a login.
-TO_REDACT = {CONF_PASSWORD, CONF_USERNAME, CONF_URL, CONF_VISION_TOKEN, "unique_id"}
+TO_REDACT = {CONF_PASSWORD, CONF_USERNAME, CONF_URL, CONF_VISION_TOKEN, CONF_PRO_KEY, "unique_id"}
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: LocalConfigEntry) -> dict[str, Any]:
