@@ -49,6 +49,7 @@ from .const import (
     CONF_MOTION,
     CONF_POST,
     CONF_PRE,
+    CONF_PRO_KEY,
     CONF_PROVIDER,
     CONF_PUSH_AUTH,
     CONF_RECORD,
@@ -66,6 +67,7 @@ from .const import (
     PROVIDER_RTSP,
     PROVIDER_VISION,
 )
+from .pro import async_pro_options
 from .providers.blink.api import REDIRECT_URI, async_push_sign_in, callback_code, sign_in_request
 from .providers.rtsp import DEFAULTS as RTSP_DEFAULTS
 from .providers.rtsp.recorder import MODES
@@ -94,9 +96,20 @@ async def async_check_vision(hass: HomeAssistant, url: str, token: str | None) -
         return "cannot_connect"
 
 
+def _pro_key(options: Mapping[str, Any]) -> dict[vol.Optional, TextSelector]:
+    """The optional Pro license key every options form ends with; one key covers the whole install."""
+    return {
+        vol.Optional(CONF_PRO_KEY, description={"suggested_value": options.get(CONF_PRO_KEY)}): TextSelector(
+            TextSelectorConfig(type=TextSelectorType.PASSWORD)
+        )
+    }
+
+
 def _number(low: float, high: float, step: float = 1, unit: str | None = None) -> NumberSelector:
+    # No unit means no key: Home Assistant refuses unit_of_measurement=None, and the form wouldn't open.
+    unit_of_measurement = {"unit_of_measurement": unit} if unit else {}
     return NumberSelector(
-        NumberSelectorConfig(min=low, max=high, step=step, unit_of_measurement=unit, mode=NumberSelectorMode.BOX)
+        NumberSelectorConfig(min=low, max=high, step=step, mode=NumberSelectorMode.BOX, **unit_of_measurement)
     )
 
 
@@ -319,8 +332,11 @@ class BlinkOptionsFlow(OptionsFlow):
 
     async def async_step_settings(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Snapshot after motion costs battery, so it is off until you turn it on. Camera Vision is found by itself."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
+            if not (error := await async_pro_options(self.hass, self.config_entry, user_input)):
+                return self.async_create_entry(data=user_input)
+            errors["base"] = error
         options = self.config_entry.options
         return self.async_show_form(
             step_id="settings",
@@ -346,8 +362,10 @@ class BlinkOptionsFlow(OptionsFlow):
                     vol.Optional(
                         CONF_VISION_TOKEN, description={"suggested_value": options.get(CONF_VISION_TOKEN)}
                     ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+                    **_pro_key(options),
                 }
             ),
+            errors=errors,
         )
 
     async def async_step_push_sign_in(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -394,8 +412,11 @@ class RtspOptionsFlow(OptionsFlow):
 
     async def async_step_rtsp(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """One form."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
+            if not (error := await async_pro_options(self.hass, self.config_entry, user_input)):
+                return self.async_create_entry(data=user_input)
+            errors["base"] = error
         current = RTSP_DEFAULTS | dict(self.config_entry.options)
         schema = vol.Schema(
             {
@@ -413,9 +434,12 @@ class RtspOptionsFlow(OptionsFlow):
                 vol.Required(CONF_POST): _number(1, 120, 1, "s"),
                 vol.Required(CONF_KEEP_DAYS): _number(1, 365, 1, "d"),
                 vol.Required(CONF_MAX_GB): _number(0.5, 2000, 0.5, "GB"),
+                **_pro_key(current),
             }
         )
-        return self.async_show_form(step_id="rtsp", data_schema=self.add_suggested_values_to_schema(schema, current))
+        return self.async_show_form(
+            step_id="rtsp", data_schema=self.add_suggested_values_to_schema(schema, current), errors=errors
+        )
 
 
 class CameraOptionsFlow(OptionsFlow):
@@ -427,13 +451,22 @@ class CameraOptionsFlow(OptionsFlow):
 
     async def async_step_camera(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """One form."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
+            if not (error := await async_pro_options(self.hass, self.config_entry, user_input)):
+                return self.async_create_entry(data=user_input)
+            errors["base"] = error
         current = {CONF_FRAMES: 5, CONF_COOLDOWN: 30} | dict(self.config_entry.options)
         schema = vol.Schema(
-            {vol.Required(CONF_FRAMES): _number(1, 10), vol.Required(CONF_COOLDOWN): _number(0, 600, 1, "s")}
+            {
+                vol.Required(CONF_FRAMES): _number(1, 10),
+                vol.Required(CONF_COOLDOWN): _number(0, 600, 1, "s"),
+                **_pro_key(current),
+            }
         )
-        return self.async_show_form(step_id="camera", data_schema=self.add_suggested_values_to_schema(schema, current))
+        return self.async_show_form(
+            step_id="camera", data_schema=self.add_suggested_values_to_schema(schema, current), errors=errors
+        )
 
 
 class VisionOptionsFlow(OptionsFlow):
@@ -448,13 +481,17 @@ class VisionOptionsFlow(OptionsFlow):
         errors: dict[str, str] = {}
         if user_input is not None:
             url = user_input[CONF_VISION_URL].rstrip("/")
-            if error := await async_check_vision(self.hass, url, user_input.get(CONF_VISION_TOKEN)):
+            if error := await async_check_vision(
+                self.hass, url, user_input.get(CONF_VISION_TOKEN)
+            ) or await async_pro_options(self.hass, self.config_entry, user_input):
                 errors["base"] = error
             else:
                 return self.async_create_entry(data={**user_input, CONF_VISION_URL: url})
         current = {**self.config_entry.data, **self.config_entry.options}
         return self.async_show_form(
             step_id="vision",
-            data_schema=self.add_suggested_values_to_schema(VISION_SCHEMA, {CONF_VISION_URL: current[CONF_VISION_URL]}),
+            data_schema=self.add_suggested_values_to_schema(
+                VISION_SCHEMA.extend(_pro_key(current)), {CONF_VISION_URL: current[CONF_VISION_URL]}
+            ),
             errors=errors,
         )

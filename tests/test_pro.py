@@ -1,0 +1,183 @@
+"""Pro: who has it, what Gumroad is asked, and what stays out of reach without it."""
+
+from __future__ import annotations
+
+from collections.abc import Generator
+from datetime import timedelta
+import io
+from unittest.mock import MagicMock, patch
+
+from aiohttp import ClientError
+from PIL import Image
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+
+from custom_components.blink_instant_events.const import (
+    CONF_PRO,
+    CONF_PRO_KEY,
+    CONF_PROVIDER,
+    CONF_VISION_URL,
+    DOMAIN,
+    PROVIDER_CAMERA,
+)
+from custom_components.blink_instant_events.pro import VERIFY_URL, async_watch, is_pro
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.util import dt as dt_util
+
+from .test_vision import JSON, STRANGER, VISION
+
+SOLD = {"success": True, "purchase": {"refunded": False, "chargebacked": False}}
+
+
+@pytest.fixture
+def launched() -> Generator[None]:
+    """Pro exists, and entries the tests make now were set up after it."""
+    with patch("custom_components.blink_instant_events.pro.PRO_LAUNCH", dt_util.utcnow() - timedelta(days=1)):
+        yield
+
+
+def camera_entry(hass: HomeAssistant, **kwargs: object) -> MockConfigEntry:
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_PROVIDER: PROVIDER_CAMERA}, **kwargs)
+    entry.add_to_hass(hass)
+    return entry
+
+
+@pytest.mark.usefixtures("launched")
+async def test_who_is_pro(hass: HomeAssistant) -> None:
+    """Any entry from before the launch, or any entry holding a key Gumroad accepted."""
+    camera_entry(hass)
+    assert not is_pro(hass)
+    camera_entry(hass, options={CONF_PRO_KEY: "K", CONF_PRO: {"valid": False, "checked": 0}})
+    assert not is_pro(hass)
+    camera_entry(hass, options={CONF_PRO_KEY: "K", CONF_PRO: {"valid": True, "checked": 0}})
+    assert is_pro(hass)
+
+
+@pytest.mark.usefixtures("launched")
+async def test_set_up_before_pro_keeps_everything(hass: HomeAssistant) -> None:
+    """An entry stored before Home Assistant had created_at reads as 1970: grandfathered too."""
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_PROVIDER: PROVIDER_CAMERA})
+    object.__setattr__(entry, "created_at", dt_util.utc_from_timestamp(0))
+    entry.add_to_hass(hass)
+    camera_entry(hass)
+    assert is_pro(hass)
+
+
+@pytest.mark.usefixtures("launched")
+async def test_key_in_options(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    """Checked once when entered, with only the product and the key; refused, or Gumroad down, shows an error."""
+    entry = camera_entry(hass)
+
+    async def submit(key: str) -> dict:
+        flow = await hass.config_entries.options.async_init(entry.entry_id)
+        return await hass.config_entries.options.async_configure(
+            flow["flow_id"], {"frames": 5, "cooldown": 30, CONF_PRO_KEY: key}
+        )
+
+    aioclient_mock.post(VERIFY_URL, exc=ClientError())
+    assert (await submit("KEY"))["errors"] == {"base": "pro_unreachable"}
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(VERIFY_URL, json={"success": True, "purchase": {"refunded": True}})
+    assert (await submit("KEY"))["errors"] == {"base": "pro_invalid"}
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(VERIFY_URL, status=404, json={"success": False, "message": "That license does not exist"})
+    assert (await submit("NOPE"))["errors"] == {"base": "pro_invalid"}
+    assert not is_pro(hass)
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(VERIFY_URL, json=SOLD)
+    assert (await submit(" KEY "))["type"] == "create_entry"
+    assert aioclient_mock.mock_calls[0][2] == {
+        "product_id": aioclient_mock.mock_calls[0][2]["product_id"],
+        "license_key": "KEY",
+        "increment_uses_count": "false",
+    }
+    assert entry.options[CONF_PRO_KEY] == "KEY" and entry.options[CONF_PRO]["valid"]
+    assert is_pro(hass)
+    assert (await submit("KEY"))["type"] == "create_entry"
+    assert aioclient_mock.call_count == 1  # an unchanged key isn't checked again
+
+
+@pytest.mark.usefixtures("launched")
+async def test_monthly_recheck(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    """Gumroad down keeps the last answer; a refund found later ends Pro."""
+    entry = camera_entry(hass, options={CONF_PRO_KEY: "KEY", CONF_PRO: {"valid": True, "checked": 0}})
+    aioclient_mock.post(VERIFY_URL, status=503, text="down")
+    async_watch(hass, entry)
+    await hass.async_block_till_done()
+    assert aioclient_mock.call_count == 1
+    assert entry.options[CONF_PRO] == {"valid": True, "checked": 0}
+    assert is_pro(hass)
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(VERIFY_URL, json={"success": True, "purchase": {"chargebacked": True}})
+    async_watch(hass, entry)
+    await hass.async_block_till_done()
+    assert not entry.options[CONF_PRO]["valid"]
+    assert not is_pro(hass)
+
+    async_watch(hass, entry)  # checked just now: not again for 30 days
+    await hass.async_block_till_done()
+    assert aioclient_mock.call_count == 1
+    await entry._async_process_on_unload(hass)  # noqa: SLF001 - the timers async_watch started
+
+
+@pytest.mark.usefixtures("launched")
+async def test_free_install(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_fcm: MagicMock,
+    mock_account: MagicMock,
+    mock_blink: MagicMock,
+    aioclient_mock: AiohttpClientMocker,
+) -> None:
+    """Free: 2 known people, no teaching from a detection, no doorbell sentence, no visitors calendar.
+
+    Entering a key reloads everything, and the calendars appear.
+    """
+    aioclient_mock.get(f"{VISION}/health", json={"ok": True})
+    aioclient_mock.post(f"{VISION}/analyze", json=STRANGER)
+    people = {"people": [{"name": "Rohan", "photos": 2}, {"name": "Priya", "photos": 1}]}
+    aioclient_mock.get(f"{VISION}/people", json=people, headers=JSON)
+    aioclient_mock.post(f"{VISION}/people/rohan", json={"name": "Rohan", "photos": 3}, headers=JSON)
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, options={CONF_VISION_URL: VISION})
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("calendar.backyard_visitors") is None
+
+    picture = io.BytesIO()
+    Image.new("RGB", (640, 360), "gray").save(picture, "JPEG")
+    vision = config_entry.runtime_data.vision
+    source = vision.source(mock_blink.cameras["Backyard"])
+    row = await vision.pipeline.async_analyze(source, "a" * 24, [picture.getvalue()], dt_util.utcnow(), doorbell=True)
+    assert (row["at_the_door"], row["faces_to_teach"]) == (None, 0)
+
+    async def enroll(**data: object) -> object:
+        return await hass.services.async_call(DOMAIN, "enroll_face", data, blocking=True, return_response=True)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await enroll(name="Alex", detection="a" * 24)
+    assert err.value.translation_key == "pro_teach"
+    with pytest.raises(ServiceValidationError) as err:
+        await enroll(name="Alex", file="/media/alex.jpg")
+    assert err.value.translation_key == "pro_people"
+    hass.states.async_set("camera.porch", "idle")
+    with patch(
+        "custom_components.blink_instant_events.ai.services.async_get_image",
+        return_value=MagicMock(content=picture.getvalue()),
+    ):
+        assert await enroll(name="rohan", camera="camera.porch") == {"name": "Rohan", "photos": 3}
+
+    aioclient_mock.post(VERIFY_URL, json=SOLD)
+    flow = await hass.config_entries.options.async_init(config_entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "settings"})
+    await hass.config_entries.options.async_configure(
+        flow["flow_id"],
+        {"snapshot_after_motion": False, "live_look": False, "live_max_minutes": 10, "archive": False}
+        | {"archive_days": 30, "live_look_limit": 30, CONF_VISION_URL: VISION, CONF_PRO_KEY: "KEY"},
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get("calendar.backyard_visitors") is not None

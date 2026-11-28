@@ -58,8 +58,8 @@ data:
   camera: camera.front_door
 ```
 
-Or answer an alert: with the blueprints below, a stranger's notification has a **This is…** button; type a
-name and it learns that face. Got someone wrong? **Not Alex** on the alert tells it that face wasn't Alex. A few photos from different angles and light help. It never
+Or answer an alert ([Pro](#free-and-pro)): with the blueprints below, a stranger's notification has a
+**This is…** button; type a name and it learns that face. Got someone wrong? **Not Alex** on the alert tells it that face wasn't Alex. A few photos from different angles and light help. It never
 learns a face on its own; strangers stay strangers.
 
 ## Get a notification
@@ -80,14 +80,34 @@ actions:
 
 Or import a ready-made one:
 
-- **Who's at the door**: after a doorbell press, "Alex is at the door" on your phone and speakers. [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fwho_is_at_the_door.yaml)
+- **Who's at the door** (Pro): after a doorbell press, "Alex is at the door" on your phone and speakers. [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fwho_is_at_the_door.yaml)
 - **Person alert with picture**: quiet when only family, and teach a stranger's face from the alert. [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fperson_alert.yaml)
 - **Blink doorbell on the TV**. [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fdoorbell_on_tv.yaml)
 
 Street traffic setting it off? Give the camera a [detection zone](docs/reference.md#detection-zones). Each
-camera also gets a **Visitors** calendar (who came when) and `person`, `known_person`, `uncertain_identity`, `vehicle` and `pet` sensors. Home
+camera also gets a **Visitors** calendar (who came when; Pro) and `person`, `known_person`, `uncertain_identity`, `vehicle` and `pet` sensors. Home
 Assistant may add the area to the name (`camera.cameras_outdoor`), so check your entity ids first. The
 [reference](docs/reference.md) lists every entity, action and option.
+
+## Free and Pro
+
+Everything for your cameras is free, Blink included. Pro is $10 once, on [Gumroad](https://PLACEHOLDER.gumroad.com/l/local-camera-vision-pro), and adds the
+extras on top of smart detection.
+
+| Free | Pro |
+| --- | --- |
+| RTSP, ONVIF and Home Assistant cameras; Blink (instant events, live view, arming, clips, archive, `show_on_tv`) | |
+| Person, vehicle and pet detection, the sensors, the last detection's picture, the Person alert blueprint | |
+| Detection zones, RTSP recording, `process_snapshot`, the HTTP API, **Not Alex** corrections | |
+| Up to 2 known people (as many photos of them as you like) | As many people as you like |
+| | Teach a face from an alert (**This is…**, `enroll_face` with `detection`) |
+| | "Alex is at the door" and the Who's at the door blueprint |
+| | The **Visitors** calendar |
+
+Already set up before Pro existed? You keep all of it, no key needed. One key covers every camera in
+your Home Assistant: paste it in any camera's **Configure** form, under **Pro license key**. It's checked
+with Gumroad once, then about once a month; if Gumroad can't be reached, Pro stays on. It's on the
+honor system: the code is MIT, and nothing stops you from building it yourself.
 
 ## What runs where
 

@@ -255,7 +255,8 @@
           "live_look_limit": "Live looks per camera per day",
           "archive": "Archive new clips",
           "archive_days": "Keep archived clips for (days)",
-          "live_max_minutes": "Longest live view (minutes)"
+          "live_max_minutes": "Longest live view (minutes)",
+          "pro_key": "Pro license key"
         },
         "data_description": {
           "snapshot_after_motion": "About 30 s after a motion push, ask the camera for a new picture (at most once per camera every 5 minutes). Each one wakes the camera, so it costs battery.",
@@ -265,7 +266,8 @@
           "live_look_limit": "Protects batteries: once a camera has had this many live looks today, motion pushes don't open live view again until midnight. 0 means no limit.",
           "archive": "Copy every new clip, from Blink's cloud or the Sync Module's USB drive, to Media › My media › blink_instant_events › blink. Checked once an hour, one clip at a time, never during a live view. Pauses while the disk has under 2 GB free.",
           "archive_days": "Archived clips older than this are deleted.",
-          "live_max_minutes": "Protects batteries: a live view still running after this long is stopped, even if a player, dashboard or Apple TV is still open, and can start again a minute later. 0 means no limit (Blink allows up to 90 minutes)."
+          "live_max_minutes": "Protects batteries: a live view still running after this long is stopped, even if a player, dashboard or Apple TV is still open, and can start again a minute later. 0 means no limit (Blink allows up to 90 minutes).",
+          "pro_key": "Optional. The key from your Local Camera Vision Pro receipt; one key covers every camera in this Home Assistant. Setups from before Pro existed keep every feature without one."
         }
       },
       "rtsp": {
@@ -282,27 +284,37 @@
           "post": "Seconds after the event",
           "keep_days": "Keep recordings for",
           "max_gb": "Recordings may use at most",
-          "hwaccel": "Hardware decoding"
+          "hwaccel": "Hardware decoding",
+          "pro_key": "Pro license key"
         },
         "data_description": {
           "keyframes_only": "Far less CPU on a Raspberry Pi; motion is seen up to one keyframe interval later.",
           "sensitivity": "How much of the picture must change to count as motion. Raise it if leaves or rain set it off.",
           "record": "Recordings go to the media folder (Media › My media › blink_instant_events). Recording pauses while the disk has under 2 GB free.",
-          "hwaccel": "Let ffmpeg decode on the graphics chip (Intel, AMD, NVIDIA) when Home Assistant can reach one; otherwise it decodes on the CPU as before. A Raspberry Pi 5 has no H.264 decoder, so it gains nothing there."
+          "hwaccel": "Let ffmpeg decode on the graphics chip (Intel, AMD, NVIDIA) when Home Assistant can reach one; otherwise it decodes on the CPU as before. A Raspberry Pi 5 has no H.264 decoder, so it gains nothing there.",
+          "pro_key": "Optional. The key from your Local Camera Vision Pro receipt; one key covers every camera in this Home Assistant. Setups from before Pro existed keep every feature without one."
         }
       },
       "camera": {
         "title": "Camera in Home Assistant",
         "data": {
           "frames": "Pictures per detection",
-          "cooldown": "Seconds between detections"
+          "cooldown": "Seconds between detections",
+          "pro_key": "Pro license key"
+        },
+        "data_description": {
+          "pro_key": "Optional. The key from your Local Camera Vision Pro receipt; one key covers every camera in this Home Assistant. Setups from before Pro existed keep every feature without one."
         }
       },
       "vision": {
         "title": "Camera Vision",
         "data": {
           "vision_url": "Address",
-          "vision_token": "Token"
+          "vision_token": "Token",
+          "pro_key": "Pro license key"
+        },
+        "data_description": {
+          "pro_key": "Optional. The key from your Local Camera Vision Pro receipt; one key covers every camera in this Home Assistant. Setups from before Pro existed keep every feature without one."
         }
       }
     },
@@ -311,7 +323,9 @@
       "sign_in_expired": "Blink didn't accept that sign-in; it may have expired. Open the new link and sign in again.",
       "cannot_connect": "Failed to connect",
       "wrong_account": "Sign in with the same Blink account as before.",
-      "invalid_auth": "Invalid authentication"
+      "invalid_auth": "Invalid authentication",
+      "pro_invalid": "Gumroad doesn't know that license key, or the purchase was refunded.",
+      "pro_unreachable": "Couldn't reach Gumroad to check the key. Try again in a minute."
     }
   },
   "services": {
@@ -339,7 +353,7 @@
     },
     "enroll_face": {
       "name": "Teach a face",
-      "description": "Admins only. Teaches Camera Vision this person's face from a camera's current picture, a photo file, or a face in a past detection (one face, close, sharp, facing the camera). Unknown faces are never learned by themselves.",
+      "description": "Admins only. Teaches Camera Vision this person's face from a camera's current picture, a photo file, or a face in a past detection (one face, close, sharp, facing the camera). Unknown faces are never learned by themselves. Free: up to 2 people; Pro: as many as you like.",
       "fields": {
         "name": {
           "name": "Name",
@@ -355,7 +369,7 @@
         },
         "detection": {
           "name": "From a detection",
-          "description": "A detection_id from an alert or the Last detection sensor: learns the unknown face it saw."
+          "description": "A detection_id from an alert or the Last detection sensor: learns the unknown face it saw. Pro."
         },
         "face": {
           "name": "Which face",
@@ -429,6 +443,14 @@
         "events": "Event clips",
         "continuous": "Continuous"
       }
+    }
+  },
+  "exceptions": {
+    "pro_people": {
+      "message": "The free version knows up to 2 people. Pro ($10 once: {url}) adds more. You can still add photos of the people it already knows."
+    },
+    "pro_teach": {
+      "message": "Teaching a face from an alert or a detection is part of Pro ($10 once: {url}). You can still teach it from a camera or a photo file."
     }
   }
 }
