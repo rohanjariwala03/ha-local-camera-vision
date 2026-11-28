@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.3
+
+- The Blink password is now hidden while you type it, at sign-in and when signing in again.
+
 ## 0.9.2
 
 - No change to the integration. Fixes a live view test that failed CI depending on fixture order, and
