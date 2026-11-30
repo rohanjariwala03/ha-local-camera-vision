@@ -95,6 +95,27 @@ async def test_who_is_at_the_door(hass: HomeAssistant, phone: str) -> None:
     assert notify[1].data["message"] == "Noted: that face is not Rohan."
 
 
+async def test_who_is_at_the_door_without_pro(hass: HomeAssistant, phone: str) -> None:
+    """Without Pro there's no sentence and nothing to teach: it still says someone rang, with the picture."""
+    notify = async_mock_service(hass, "notify", "mobile_app_phone")
+    hass.states.async_set("event.door", "2026-11-11T11:00:00")
+    await automation(hass, "who_is_at_the_door.yaml", {"doorbell": "event.door", "phone": phone})
+    fire(
+        hass,
+        "event.door",
+        event_type="detection",
+        camera="Front Door",
+        image="/api/x.jpg",
+        doorbell=True,
+        at_the_door=None,
+        faces_to_teach=0,
+        detection_id="c" * 24,
+    )
+    await hass.async_block_till_done()
+    assert notify[0].data["message"] == "Someone rang the doorbell"
+    assert notify[0].data["data"]["actions"] == []
+
+
 async def test_person_alert_teaches_on_reply(hass: HomeAssistant, phone: str) -> None:
     """Quiet for family; a stranger's alert has a "This is…" reply that teaches the face."""
     notify = async_mock_service(hass, "notify", "mobile_app_phone")

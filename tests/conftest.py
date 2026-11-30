@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from datetime import UTC, datetime
 import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -41,6 +42,13 @@ FCM = {"fcm": {"registration": {"token": "fcm-token"}}, "gcm": {"android_id": "1
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
     """Load custom_components/ in every test."""
+
+
+@pytest.fixture(autouse=True)
+def grandfathered() -> Generator[None]:
+    """Every entry predates Pro, so tests of Pro features don't depend on PRO_LAUNCH (test_pro overrides it)."""
+    with patch("custom_components.blink_instant_events.pro.PRO_LAUNCH", datetime.max.replace(tzinfo=UTC)):
+        yield
 
 
 @pytest.fixture

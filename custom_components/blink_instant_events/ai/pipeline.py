@@ -33,6 +33,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util, slugify
 
 from ..const import CONF_VISION_TOKEN, CONF_VISION_URL, DOMAIN, EVENT_DETECTION, SIGNAL_DETECTION, SIGNAL_EVENT
+from ..pro import is_pro
 from ..providers.base import CameraEvent, Source
 
 _LOGGER = logging.getLogger(__name__)
@@ -484,12 +485,13 @@ class Pipeline:
             "created_at": created.isoformat(),
             "analyzed_at": dt_util.utcnow().isoformat(),
             **summarize(frames),
-            "faces_to_teach": len(faces),
+            # Teaching from a detection and the doorbell sentence are Pro; 0 also hides the alerts' "This is…".
+            "faces_to_teach": len(faces) if (pro := is_pro(self.hass)) else 0,
             "doorbell": doorbell,
         }
         if empty and not row["labels"]:
             row["summary"] = empty
-        row["at_the_door"] = at_the_door(row) if doorbell else None
+        row["at_the_door"] = at_the_door(row) if doorbell and pro else None
         self.rows[key] = row
         self._prune()
         self._store.async_delay_save(lambda: list(self.rows.values()), 5)

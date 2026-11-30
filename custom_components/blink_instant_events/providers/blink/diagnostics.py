@@ -27,6 +27,7 @@ TO_REDACT = {
     "thumbnail",
     "video",
     "recent_clips",
+    "pro_key",
 }
 
 
