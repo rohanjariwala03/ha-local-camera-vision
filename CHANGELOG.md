@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.4
+
+- **Instant events failing no longer takes the Blink cameras down.** If Blink turns away the push sign-in,
+  as reported on accounts in Europe and the UK ([#51](https://github.com/rohanjariwala03/ha-local-camera-vision/issues/51)),
+  the cameras now work from polling and a repair notice explains, instead of the whole account staying
+  unavailable. Home Assistant keeps retrying pushes in the background. Instant events for those accounts
+  aren't supported yet.
+- A push session Blink no longer accepts asks for the sign-in once, instead of retrying every minute.
+
 ## 0.9.3
 
 - The Blink password is now hidden while you type it, at sign-in and when signing in again.

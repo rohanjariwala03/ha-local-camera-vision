@@ -420,6 +420,10 @@
     "push_sign_in": {
       "title": "Instant Blink events need one more sign-in",
       "description": "Blink sends motion and doorbell pushes only to its Android app. For {account}, go to Settings › Devices & services › Local Camera Vision › Configure › Sign in for instant events. Until then, motion shows up from polling, every 5 minutes, and doorbell presses don't show up."
+    },
+    "push_refused": {
+      "title": "Blink won't send instant events to Home Assistant",
+      "description": "Blink refused to register Home Assistant for pushes on {account} (error {status}). It has been reported on Blink accounts in Europe and the UK, which hand out a newer kind of app client that isn't supported yet. Your cameras keep working, with motion from polling every 5 minutes, and doorbell presses don't show up. Home Assistant keeps trying, and this notice goes away once pushes work."
     }
   },
   "selector": {

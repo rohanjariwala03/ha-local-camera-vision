@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
 
-from aiohttp import ClientError
+from aiohttp import ClientError, ClientResponseError
 from blinkpy.auth import UnauthorizedError
 from firebase_messaging import FcmPushClientRunState
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -54,6 +54,40 @@ async def test_reconnect_with_backoff(
     await listener._async_check()
     assert listener._failures == 0
     mock_account.associate.assert_awaited_with("new-token")
+
+
+async def test_push_refused_keeps_the_cameras(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    mock_fcm: MagicMock,
+    mock_account: MagicMock,
+    mock_blink: MagicMock,
+) -> None:
+    """Blink answering 404 to the push client (EU/UK, issue #51) leaves the cameras up, with a repair; a later
+    success clears it. A refused push session asks for the sign-in once, without retrying every minute."""
+    mock_account.associate.side_effect = ClientResponseError(MagicMock(), (), status=404, message="Not Found")
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    assert config_entry.state is ConfigEntryState.LOADED
+    issue = f"push_refused_{config_entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue)
+    mock_fcm.return_value.stop.assert_awaited()  # so the next check reconnects and associates again
+    assert hass.states.get("binary_sensor.blink_instant_events_push_connection").state == "off"
+
+    listener = config_entry.runtime_data.listener
+    mock_fcm.return_value.run_state = FcmPushClientRunState.STOPPED
+    mock_account.associate.side_effect = None
+    listener._next_try = 0
+    await listener._async_check()
+    assert listener.connected
+    assert not ir.async_get(hass).async_get_issue(DOMAIN, issue)
+
+    listener._associated_at -= 13 * 3600
+    mock_account.associate.side_effect = UnauthorizedError
+    await listener._async_check()
+    await listener._async_check()
+    assert mock_account.associate.await_count == 3  # setup, the success, one refused re-association
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"push_sign_in_{config_entry.entry_id}")
 
 
 async def test_unload_after_push_never_started(
