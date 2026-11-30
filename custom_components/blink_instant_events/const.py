@@ -8,10 +8,11 @@ from aiohttp import ClientError
 
 DOMAIN = "blink_instant_events"
 
-# Pro (see pro.py). PLACEHOLDERS until the Gumroad product exists; set all three before releasing.
-PRO_LAUNCH = datetime(2099, 1, 1, tzinfo=UTC)  # the release time: entries set up before it keep everything
-GUMROAD_PRODUCT_ID = "PLACEHOLDER_GUMROAD_PRODUCT_ID"
-PRO_URL = "https://PLACEHOLDER.gumroad.com/l/local-camera-vision-pro"
+# Pro (see pro.py).
+# PLACEHOLDER: set to the release time. Until then every install counts as set up before Pro, and keeps everything.
+PRO_LAUNCH = datetime(2099, 1, 1, tzinfo=UTC)
+GUMROAD_PRODUCT_ID = "EV-Rw_34N-2tTw6H_duDVQ=="
+PRO_URL = "https://rohanjariwala.gumroad.com/l/local-camera-vision-pro"
 CONF_PRO_KEY = "pro_key"
 CONF_PRO = "pro"  # what Gumroad said about the key: {"valid": bool, "checked": unix time}
 
