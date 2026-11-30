@@ -8,10 +8,11 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 import json
 import logging
+import math
 import time
 from typing import Any
 
-from aiohttp import ClientError
+from aiohttp import ClientError, ClientResponseError
 from blinkpy.auth import UnauthorizedError
 from firebase_messaging import FcmPushClient, FcmPushClientRunState
 
@@ -149,9 +150,9 @@ class BlinkPushListener:
         return bool(self._associated_at and self._client and self._client.is_started())
 
     async def async_start(self) -> None:
-        """Connect once (errors propagate to setup), then supervise."""
-        await self._async_connect()
+        """Supervise, and connect now. A failure never fails setup: the cameras work from polling meanwhile."""
         self.entry.async_on_unload(async_track_time_interval(self.hass, self._async_check, CHECK_INTERVAL))
+        await self._async_check()
 
     async def async_stop(self) -> None:
         """Stop the FCM client."""
@@ -175,7 +176,11 @@ class BlinkPushListener:
         token = await self._client.checkin_or_register()
         await self._client.start()
         # Associate on every connect: a re-registration yields a new token.
-        await self.account.async_associate(token)
+        try:
+            await self.account.async_associate(token)
+        except BaseException:
+            await self._stop_client()  # the next check reconnects, instead of waiting 12 h to associate again
+            raise
         self._associated_at = time.monotonic()
         # The connection sensor otherwise only refreshes on the next check, a minute after startup.
         async_dispatcher_send(self.hass, SIGNAL_CONNECTION.format(self.entry.entry_id))
@@ -195,14 +200,27 @@ class BlinkPushListener:
                 else:
                     await self._async_connect()
                 self._failures = 0
+                ir.async_delete_issue(self.hass, DOMAIN, f"push_refused_{self.entry.entry_id}")
             except UnauthorizedError:
                 _LOGGER.warning("Blink push session expired; sign in for instant events again")
                 ask_push_sign_in(self.hass, self.entry)
+                self._next_try = math.inf  # until the sign-in reloads the entry
             except (ClientError, TimeoutError, RuntimeError) as err:
                 self._failures += 1
                 delay = min(60 * 2**self._failures, MAX_BACKOFF_SECONDS)
                 self._next_try = time.monotonic() + delay
-                _LOGGER.warning("Blink push reconnect failed (%s); retry in %ss", err, delay)
+                _LOGGER.warning("Blink push connect failed (%s); retry in %ss", err, delay)
+                if isinstance(err, ClientResponseError) and 400 <= err.status < 500:
+                    # Blink turned the push client away (EU/UK accounts answer 404, issue #51); not a network blip.
+                    ir.async_create_issue(
+                        self.hass,
+                        DOMAIN,
+                        f"push_refused_{self.entry.entry_id}",
+                        is_fixable=False,
+                        severity=ir.IssueSeverity.WARNING,
+                        translation_key="push_refused",
+                        translation_placeholders={"account": self.entry.title, "status": str(err.status)},
+                    )
             async_dispatcher_send(self.hass, SIGNAL_CONNECTION.format(self.entry.entry_id))
 
     @callback

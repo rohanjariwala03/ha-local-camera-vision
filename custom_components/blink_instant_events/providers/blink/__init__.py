@@ -5,15 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from aiohttp import ClientError
-from blinkpy.auth import UnauthorizedError
 from blinkpy.blinkpy import Blink
 
 from homeassistant.components.ffmpeg import get_ffmpeg_manager
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -107,14 +104,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BlinkInstantConfigEntry)
         ask_push_sign_in(hass, entry)
     else:
         ir.async_delete_issue(hass, DOMAIN, f"push_sign_in_{entry.entry_id}")
-        try:
-            await listener.async_start()
-        except UnauthorizedError:
-            await listener.async_stop()
-            ask_push_sign_in(hass, entry)
-        except (ClientError, TimeoutError, RuntimeError) as err:
-            await listener.async_stop()
-            raise ConfigEntryNotReady(f"Blink push setup failed: {err}") from err
+        await listener.async_start()  # never raises; a failed connect is retried, a refused session repaired
 
     live = LiveViews(hass, coordinator, ffmpeg)
     vision.live = live
