@@ -91,7 +91,7 @@ Assistant may add the area to the name (`camera.cameras_outdoor`), so check your
 
 ## Free and Pro
 
-Everything for your cameras is free, Blink included. Pro is $10 once, on [Gumroad](https://PLACEHOLDER.gumroad.com/l/local-camera-vision-pro), and adds the
+Everything for your cameras is free, Blink included. Pro is $10 once, on [Gumroad](https://rohanjariwala.gumroad.com/l/local-camera-vision-pro), and adds the
 extras on top of smart detection.
 
 | Free | Pro |
