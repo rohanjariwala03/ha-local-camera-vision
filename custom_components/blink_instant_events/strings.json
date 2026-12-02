@@ -423,7 +423,7 @@
     },
     "push_refused": {
       "title": "Blink won't send instant events to Home Assistant",
-      "description": "Blink refused to register Home Assistant for pushes on {account} (error {status}). It has been reported on Blink accounts in Europe and the UK, which hand out a newer kind of app client that isn't supported yet. Your cameras keep working, with motion from polling every 5 minutes, and doorbell presses don't show up. Home Assistant keeps trying, and this notice goes away once pushes work."
+      "description": "Blink refused to register Home Assistant for pushes on {account} (error {status}). Your cameras keep working, with motion from polling every 5 minutes, and doorbell presses don't show up. Home Assistant keeps trying, and this notice goes away once pushes work. If it stays, please open an issue on the integration's GitHub."
     }
   },
   "selector": {
