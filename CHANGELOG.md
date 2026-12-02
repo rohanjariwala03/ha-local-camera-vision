@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.5
+
+- **Instant events on Blink accounts in Europe and the UK.** Blink gives these accounts a hardware ID
+  where the push registration needs the numeric client ID, and answered 404
+  ([#51](https://github.com/rohanjariwala03/ha-local-camera-vision/issues/51)). The integration now asks
+  Blink's account info for the numeric ID. Accounts signed in on an earlier version fix themselves after
+  the update; there's no need to sign in again. Thanks to @Oxazolidin for finding and testing the fix.
+
 ## 0.9.4
 
 - **Instant events failing no longer takes the Blink cameras down.** If Blink turns away the push sign-in,

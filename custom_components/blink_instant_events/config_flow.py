@@ -364,7 +364,7 @@ class BlinkOptionsFlow(OptionsFlow):
                     push_auth = await async_push_sign_in(async_get_clientsession(self.hass), code, pending)
                 except UnauthorizedError:
                     errors["base"] = "sign_in_expired"
-                except (ClientError, TimeoutError, KeyError):
+                except (ClientError, TimeoutError, KeyError, RuntimeError):
                     errors["base"] = "cannot_connect"
                 else:
                     if str(push_auth["account_id"]) != self.config_entry.unique_id:

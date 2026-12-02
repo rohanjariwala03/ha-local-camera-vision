@@ -144,3 +144,49 @@ async def test_push_call_renews_and_retries_on_401(hass: HomeAssistant, aioclien
     await BlinkAccount(async_get_clientsession(hass), push).async_associate("fcm-token")
     assert aioclient_mock.call_count == 3
     assert saved[-1]["refresh_token"] == "r2"
+
+
+async def test_push_sign_in_eu_hardware_uuid(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    """EU/UK accounts get a hardware UUID as Client-Id; the account info has the numeric client (issue #51)."""
+    aioclient_mock.post(OAUTH_TOKEN_URL, json={"access_token": "a", "refresh_token": "r", "expires_in": 3600})
+    aioclient_mock.get(
+        "https://rest-prod.immedia-semi.com/api/v1/users/tier_info", json={"tier": "prde", "account_id": 99}
+    )
+    aioclient_mock.get(
+        "https://rest-prde.immedia-semi.com/api/v3/accounts/99/homescreen",
+        json={},
+        headers={"Client-Id": "8D6F3F3E-0000-4000-8000-000000000001"},
+    )
+    aioclient_mock.get(
+        "https://rest-prde.immedia-semi.com/api/v2/users/info", json={"account_id": 99, "client_id": 456}
+    )
+    _, pending = sign_in_request()
+    push = await async_push_sign_in(async_get_clientsession(hass), "code", pending)
+    assert push["client_id"] == "456"
+
+
+async def test_stored_hardware_uuid_heals(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    """A UUID stored before 0.9.5 becomes the numeric client, saved, without signing in again."""
+    from custom_components.blink_instant_events.providers.blink.api import BlinkAccount, PushAuth
+
+    from .conftest import PUSH_AUTH
+
+    info = "https://rest-u001.immedia-semi.com/api/v2/users/info"
+    aioclient_mock.get(info, json={"account_id": 98, "client_id": 456})  # someone else's account
+    saved: list[dict] = []
+    push = PushAuth(async_get_clientsession(hass), {**PUSH_AUTH, "client_id": PUSH_AUTH["hardware_id"]}, saved.append)
+    account = BlinkAccount(async_get_clientsession(hass), push)
+    with pytest.raises(RuntimeError):
+        await account.async_associate("fcm-token")
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(info, json={"account_id": 99, "client_id": 456})
+    aioclient_mock.post("https://rest-u001.immedia-semi.com/clients/456/update", json={})
+    await account.async_associate("fcm-token")
+    await account.async_associate("fcm-token")
+    assert [str(call[1]) for call in aioclient_mock.mock_calls] == [
+        info,
+        "https://rest-u001.immedia-semi.com/clients/456/update",
+        "https://rest-u001.immedia-semi.com/clients/456/update",
+    ]
+    assert saved[-1]["client_id"] == "456"

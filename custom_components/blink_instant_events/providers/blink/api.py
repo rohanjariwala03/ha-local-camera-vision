@@ -132,7 +132,9 @@ async def async_push_sign_in(session: ClientSession, code: str, pending: dict[st
         f"https://rest-{region}.immedia-semi.com/api/v3/accounts/{account}/homescreen", headers=headers, timeout=TIMEOUT
     ) as resp:
         resp.raise_for_status()
-        client = resp.headers["Client-Id"]
+        client = resp.headers.get("Client-Id", "")
+    if not client.isdecimal():
+        client = await _numeric_client(session, region, account, auth["token"])
     return {
         **auth,
         "hardware_id": pending["hardware_id"],
@@ -140,6 +142,27 @@ async def async_push_sign_in(session: ClientSession, code: str, pending: dict[st
         "account_id": account,
         "client_id": client,
     }
+
+
+async def _numeric_client(session: ClientSession, region: str, account: Any, token: str) -> str:
+    """The account's numeric client id.
+
+    EU/UK accounts get a hardware UUID in the homescreen's Client-Id, and Blink answers 404 to
+    /clients/{uuid}/update; the account info has the number (as CoreyHayward/ha-blink-live-events#8).
+    """
+    async with session.get(
+        f"https://rest-{region}.immedia-semi.com/api/v2/users/info",
+        headers={"Authorization": f"Bearer {token}", "User-Agent": USER_AGENT},
+        timeout=TIMEOUT,
+    ) as resp:
+        if resp.status == 401:
+            raise UnauthorizedError
+        resp.raise_for_status()
+        info = await resp.json(content_type=None)
+    client = str(info.get("client_id", ""))
+    if str(info.get("account_id")) != str(account) or not client.isdecimal():
+        raise RuntimeError(f"Blink's account info has no client id for account {account}")
+    return client
 
 
 class PushAuth:
@@ -163,6 +186,15 @@ class PushAuth:
     def region_id(self) -> str:
         """The REST tier, e.g. u062."""
         return str(self.data["region_id"])
+
+    async def async_numeric_client(self) -> None:
+        """Swap a stored hardware UUID (EU/UK, before 0.9.5) for the numeric client id, and store it."""
+        if not self.client_id.isdecimal():
+            client = await _numeric_client(
+                self._session, self.region_id, self.data["account_id"], await self.async_token()
+            )
+            self.data = {**self.data, "client_id": client}
+            self._on_update(self.data)
 
     async def async_token(self) -> str:
         """A valid access token; UnauthorizedError means sign in again."""
@@ -306,6 +338,7 @@ class BlinkAccount:
 
         The client is the Android one from async_push_sign_in.
         """
+        await self.auth.async_numeric_client()
         await self._call(
             "POST",
             f"/clients/{self.auth.client_id}/update",
