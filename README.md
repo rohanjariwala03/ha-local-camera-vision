@@ -17,6 +17,10 @@ This used to be *Blink Instant Events*. If you had that installed, just update; 
 
 If it's useful to you, you can [buy me a coffee](https://buymeacoffee.com/rohanjariwala03) ☕
 
+**Companion app:** [Kestrel](https://rohanjariwala.web.app/kestrel/) is a native iPhone and iPad app for Home
+Assistant by the same developer. It shows these cameras' snapshots and clips, Blink live view with two-way talk, and
+your lights and scenes. The beta waitlist is open (Android next).
+
 > Unofficial. Not affiliated with Blink, Amazon, Google or Home Assistant.
 
 ## Install
