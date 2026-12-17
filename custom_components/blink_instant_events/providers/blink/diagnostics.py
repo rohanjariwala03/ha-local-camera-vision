@@ -7,6 +7,7 @@ from typing import Any
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
+from ...const import CONF_VISION_TOKEN
 from . import BlinkInstantConfigEntry
 
 TO_REDACT = {
@@ -27,6 +28,7 @@ TO_REDACT = {
     "thumbnail",
     "video",
     "recent_clips",
+    CONF_VISION_TOKEN,  # in the options when Camera Vision runs somewhere else
 }
 
 
