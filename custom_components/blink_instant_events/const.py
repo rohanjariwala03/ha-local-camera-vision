@@ -10,7 +10,7 @@ DOMAIN = "blink_instant_events"
 
 # Pro (see pro.py).
 # PLACEHOLDER: set to the release time. Until then every install counts as set up before Pro, and keeps everything.
-PRO_LAUNCH = datetime(2099, 1, 1, tzinfo=UTC)
+PRO_LAUNCH = datetime(2026, 12, 19, tzinfo=UTC)  # entries created before this keep Pro; release 0.10.0 before it
 GUMROAD_PRODUCT_ID = "EV-Rw_34N-2tTw6H_duDVQ=="
 PRO_URL = "https://rohanjariwala.gumroad.com/l/local-camera-vision-pro"
 CONF_PRO_KEY = "pro_key"
