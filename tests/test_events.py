@@ -139,3 +139,15 @@ async def test_connection_sensor_and_diagnostics(hass: HomeAssistant, hass_clien
     text = json.dumps(diag)
     for secret in ("access-token", "refresh-token", "fcm-token", "me@example.com", "8D6F3F3E", "G8T1"):
         assert secret not in text
+
+
+def test_diagnostics_redact_vision_token_and_rtsp_address() -> None:
+    """The Camera Vision token (Blink options) and an RTSP entry's unique ID (its address) are hidden."""
+    from custom_components.blink_instant_events.providers.blink import diagnostics as blink
+    from custom_components.blink_instant_events.providers.local import diagnostics as local
+    from homeassistant.components.diagnostics import async_redact_data
+
+    blink_entry = {"options": {"vision_url": "http://vision:8000", "vision_token": "vision-secret"}}
+    assert "vision-secret" not in json.dumps(async_redact_data(blink_entry, blink.TO_REDACT))
+    rtsp_entry = {"unique_id": "rtsp://192.168.2.50:554/stream1", "data": {"url": "rtsp://192.168.2.50:554/stream1"}}
+    assert "192.168.2.50" not in json.dumps(async_redact_data(rtsp_entry, local.TO_REDACT))

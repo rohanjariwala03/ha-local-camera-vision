@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.6
+
+- **Diagnostics no longer include the Camera Vision token on Blink accounts.** A Blink account set up to
+  use Camera Vision on another machine kept the token in its options, and the downloaded diagnostics
+  showed it. Diagnostics for RTSP cameras also hide the camera's address everywhere now; it was still
+  visible as the entry's unique ID.
+
 ## 0.9.5
 
 - **Instant events on Blink accounts in Europe and the UK.** Blink gives these accounts a hardware ID
