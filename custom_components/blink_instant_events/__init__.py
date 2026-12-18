@@ -10,6 +10,7 @@ from homeassistant.helpers.typing import ConfigType
 from .ai.services import async_setup_services as async_setup_ai_services
 from .ai.views import async_register_views
 from .const import DOMAIN
+from .pro import async_watch as async_watch_pro
 from .providers.blink.tv import async_setup_services
 from .providers.registry import provider_of
 
@@ -26,6 +27,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the entry's camera provider."""
+    async_watch_pro(hass, entry)
     return await provider_of(entry).async_setup_entry(hass, entry)
 
 

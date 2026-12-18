@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.10.0
+
+- **Pro, $10 once.** Everything for your cameras stays free, Blink included, along with person, vehicle and
+  pet detection, zones, recording, corrections and up to 2 known people. Pro adds more people, teaching
+  a face from an alert (**This is…**), "Alex is at the door" and the Visitors calendar. **Set up before
+  0.10.0? You keep all of it, no key needed.** A key goes in any camera's **Configure** form; it is
+  checked with Gumroad when entered and about once a month after, and Pro stays on if Gumroad can't be
+  reached. Honor system: the code stays MIT. See [Free and Pro](README.md#free-and-pro).
+- Without Pro, the Who's at the door blueprint says "Someone rang the doorbell", with the picture.
+- Fixed: the RTSP and Home Assistant camera **Configure** forms didn't open on recent Home Assistant
+  versions.
+- Fixed: saving the Camera Vision **Configure** form said "Invalid authentication" unless the token was
+  typed again; the form now starts with the saved token.
+
 ## 0.9.6
 
 - **Diagnostics no longer include the Camera Vision token on Blink accounts.** A Blink account set up to

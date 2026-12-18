@@ -29,6 +29,7 @@ TO_REDACT = {
     "video",
     "recent_clips",
     CONF_VISION_TOKEN,  # in the options when Camera Vision runs somewhere else
+    "pro_key",
 }
 
 

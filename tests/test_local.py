@@ -365,3 +365,19 @@ async def test_face_and_snapshot_actions(
         )
     assert found["summary"] == "A vehicle" and found["labels"] == ["vehicle"]
     assert again["labels"] == ["vehicle"]  # asked by hand: a parked car is still reported
+
+
+async def test_vision_options_keep_the_token(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    """The Camera Vision form starts with the stored token, so saving it (e.g. to add a Pro key) isn't refused."""
+    entry = MockConfigEntry(domain=DOMAIN, data={"provider": "vision", "vision_url": VISION, "vision_token": "t0k"})
+    entry.add_to_hass(hass)
+    with patch(f"{PKG}.providers.vision.async_setup_entry", return_value=True):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+    shown = {str(key): key.description["suggested_value"] for key in result["data_schema"].schema}
+    assert shown["vision_token"] == "t0k"
+    aioclient_mock.get(f"{VISION}/people", json={"people": []})
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"vision_url": VISION, "vision_token": shown["vision_token"]}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert aioclient_mock.mock_calls[0][3]["Authorization"] == "Bearer t0k"

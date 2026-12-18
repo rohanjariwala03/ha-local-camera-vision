@@ -5,6 +5,8 @@ blueprint:
     the door", "Someone you don't know is at the door". Sends it to your phone with the picture and,
     if you pick speakers, reads it out loud. Answer the notification to teach a stranger's face
     ("This is…") or to say it got someone wrong ("Not …"). Recognition is a good guess, not proof.
+    Saying who it is and "This is…" are part of Local Camera Vision Pro; without it, the notification
+    says someone rang, with the picture.
   domain: automation
   source_url: https://github.com/rohanjariwala03/ha-local-camera-vision/blob/main/blueprints/automation/local_camera_vision/who_is_at_the_door.yaml
   input:
@@ -78,7 +80,7 @@ actions:
   - action: "{{ notify }}"
     data:
       title: "{{ seen.camera }}"
-      message: "{{ seen.at_the_door }}"
+      message: "{{ seen.at_the_door or 'Someone rang the doorbell' }}"
       data:
         image: "{{ seen.image }}"
         tag: "doorbell-{{ seen.camera | slugify }}"
@@ -90,7 +92,7 @@ actions:
           entity_id: "{{ voice }}"
         data:
           media_player_entity_id: "{{ speakers }}"
-          message: "{{ seen.at_the_door }}"
+          message: "{{ seen.at_the_door or 'Someone rang the doorbell' }}"
   # The answer, if it comes: teach the stranger's face, or tell it who that wasn't.
   - condition: "{{ buttons | count > 0 }}"
   - wait_for_trigger:
