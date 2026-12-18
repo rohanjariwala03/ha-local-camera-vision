@@ -11,6 +11,8 @@
 - Without Pro, the Who's at the door blueprint says "Someone rang the doorbell", with the picture.
 - Fixed: the RTSP and Home Assistant camera **Configure** forms didn't open on recent Home Assistant
   versions.
+- Fixed: saving the Camera Vision **Configure** form said "Invalid authentication" unless the token was
+  typed again; the form now starts with the saved token.
 
 ## 0.9.6
 

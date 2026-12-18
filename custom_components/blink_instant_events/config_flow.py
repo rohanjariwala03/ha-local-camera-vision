@@ -491,7 +491,9 @@ class VisionOptionsFlow(OptionsFlow):
         return self.async_show_form(
             step_id="vision",
             data_schema=self.add_suggested_values_to_schema(
-                VISION_SCHEMA.extend(_pro_key(current)), {CONF_VISION_URL: current[CONF_VISION_URL]}
+                VISION_SCHEMA.extend(_pro_key(current)),
+                # The stored token too: a blank one would be refused (invalid_auth) whatever else was changed.
+                {CONF_VISION_URL: current[CONF_VISION_URL], CONF_VISION_TOKEN: current.get(CONF_VISION_TOKEN)},
             ),
             errors=errors,
         )
