@@ -31,8 +31,8 @@ You need Home Assistant 2026.10 or newer.
 
    [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=rohanjariwala03&repository=ha-local-camera-vision&category=integration)
 
-   Or add `https://github.com/rohanjariwala03/ha-local-camera-vision` as a custom repository (type
-   **Integration**) by hand.
+   Or search for **Local Camera Vision** in HACS: it's in the default list, so you don't need to
+   add a custom repository.
 2. For face and person detection, add the app repository, then install and start **Camera Vision**.
    Home Assistant finds it on its own and offers it under Settings → Devices & services → **Discovered**.
 
