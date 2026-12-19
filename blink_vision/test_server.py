@@ -77,7 +77,10 @@ def test_blurry_unmatched_face_is_unclear(monkeypatch: pytest.MonkeyPatch) -> No
     use_faces(monkeypatch, (row(), STRANGER), (row(x=150), CLOSE_TO_ROHAN))
     blurred = [face["match"] for face in server.analyze(photo(sharp=False))["faces"]]
     assert blurred == ["unclear", "known"]
-    assert [face["match"] for face in server.analyze(photo())["faces"]] == ["unknown", "known"]
+    sharp = server.analyze(photo())["faces"]
+    assert [face["match"] for face in sharp] == ["unknown", "known"]
+    # Only an unknown face carries its fingerprint (for recurring visitors).
+    assert len(sharp[0]["feature"]) == 128 and "feature" not in sharp[1]
 
 
 def test_enrolment_quality(monkeypatch: pytest.MonkeyPatch) -> None:

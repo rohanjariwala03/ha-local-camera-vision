@@ -107,6 +107,7 @@ extras on top of smart detection.
 | | Teach a face from an alert (**This is…**, `enroll_face` with `detection`) |
 | | "Alex is at the door" and the Who's at the door blueprint |
 | | The **Visitors** calendar |
+| | Recurring visitors: "An unknown person (seen 4 times in 30 days)" |
 
 Already set up before Pro existed? You keep all of it, no key needed. One key covers every camera in
 your Home Assistant: paste it in any camera's **Configure** form, under **Pro license key**. It's checked
@@ -121,6 +122,7 @@ honor system: the code is MIT, and nothing stops you from building it yourself.
 | Recordings | your Home Assistant media folder | Blink's clips, fetched from Blink |
 | Face, person, vehicle and pet detection | your network | your network, on frames from Blink |
 | Face database | the add-on, in your backups | same |
+| Recurring visitors (Pro) | strangers' face fingerprints, no pictures, in Home Assistant's storage for 30 days | same |
 
 ## Limitations
 

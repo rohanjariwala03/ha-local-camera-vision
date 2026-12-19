@@ -428,6 +428,10 @@
           "description": "At least 3 corners as [x, y] in percent of the picture, from its top left: [[0, 40], [100, 40], [100, 100], [0, 100]] is the lower 60 %."
         }
       }
+    },
+    "forget_visitors": {
+      "name": "Forget recurring visitors",
+      "description": "Admins only. Deletes the face fingerprints of every stranger kept for recurring visitors (Pro). They are also forgotten 30 days after they were last seen."
     }
   },
   "issues": {

@@ -50,7 +50,7 @@ On every camera:
 | `binary_sensor.<camera>_unknown_person` | An unknown face, or a person whose face couldn't be matched (from behind counts). |
 | `binary_sensor.<camera>_uncertain_identity` | A face that only possibly matches someone; never counted as known. |
 | `binary_sensor.<camera>_vehicle`, `binary_sensor.<camera>_pet` | Cars, trucks, buses, motorcycles, bicycles; cats and dogs. |
-| `sensor.<camera>_last_detection` | "Rohan and a vehicle", with `people`, `uncertain`, `unknown_faces`, `labels`, `identity`, `matches` (similarity per name), `confidence`, `known_only`. |
+| `sensor.<camera>_last_detection` | "Rohan and a vehicle", with `people`, `uncertain`, `unknown_faces`, `labels`, `identity`, `matches` (similarity per name), `confidence`, `known_only`, `visitors` (Pro: `number`, `seen` in the last 30 days, `first_seen`, for each stranger in it). |
 | `image.<camera>_last_detection` | The best frame of that detection, boxes drawn. With several faces to teach, they are numbered. |
 | `calendar.<camera>_visitors` | Pro. Who came when: every detection with a person, on Home Assistant's calendar (the last 7 days). |
 
@@ -88,6 +88,7 @@ valid 24 hours, for notifications.
 | `blink_instant_events.enroll_face` | Admins only. Teach a face from a camera's current picture (`camera`), a photo file (`file`, inside `allowlist_external_dirs`, e.g. `/media`), or a past detection (`detection`: its `detection_id`; `face`: which one, by the number on its picture, 1 by default). Detections keep their faces for 7 days. One face, close (≥ 80 px), sharp and facing the camera; a face that already matches someone else is refused unless `force: true`; the same photo twice is not stored twice. Without [Pro](../README.md#free-and-pro): up to 2 people (more photos of them are fine), and no `detection`. |
 | `blink_instant_events.not_this_person` | Admins only. "That wasn't Alex": the face a detection (`detection`) matched to `name` was someone else. Camera Vision keeps that face as *not Alex*, so it and faces like it stop matching Alex; Alex's own photos are kept. Needs Camera Vision 0.3.0. |
 | `blink_instant_events.set_zone` | Admins only. Where detections count on a camera (see [Detection zones](#detection-zones)). |
+| `blink_instant_events.forget_visitors` | Admins only. Forgets every recurring visitor (Pro): the face fingerprints kept of strangers. Each is also forgotten 30 days after their last visit, and naming one with **This is…** forgets them as a stranger. |
 | `blink_instant_events.delete_face` | Admins only. Forget every photo of a person. |
 | `blink_instant_events.process_snapshot` | Analyze any camera's picture now and get the detection back (`response_variable`). |
 | `blink_instant_events.show_on_tv` | Blink: play a camera's live view on a Cast TV for `duration` seconds. |
