@@ -47,7 +47,8 @@ def frame(faces: list[str | None] = (), objects: list[str] = ()) -> dict:
     ("frames", "summary", "known_only"),
     [
         ([frame(["Rohan"], ["person"])], "Rohan", True),
-        ([frame(["Rohan"]), frame([None])], "Rohan and an unknown person", False),
+        ([frame(["Rohan"]), frame([None])], "Rohan", True),  # the same face, not recognized once (#63)
+        ([frame(["Rohan", None])], "Rohan and an unknown person", False),
         ([frame([None, None])], "2 unknown people", False),
         ([frame(objects=["person"])], "A person", False),
         ([frame(objects=["car"]), frame(objects=["dog"])], "A vehicle and an animal", False),
@@ -324,6 +325,27 @@ def test_unclear_face_does_not_make_a_known_visitor_unknown() -> None:
     assert (result["identity"], result["unknown_faces"], result["known_only"]) == ("known", 0, True)
     alone = summarize([blurred])  # a stranger seen only blurred is still a person nobody recognized
     assert (alone["identity"], alone["labels"], alone["people"]) == (None, ["person"], [])
+
+
+def test_one_visitor_recognized_in_some_frames_only() -> None:
+    """Issue #63: a known face that turns away for a frame isn't also an unknown face; a stranger still is."""
+
+    def at(name: str | None, x: int, match: str) -> dict:
+        return {"name": name, "similarity": 0.6 if name else 0.1, "match": match, "box": [x, 100, 40, 40]}
+
+    def shot(*faces: dict) -> dict:
+        return {"width": 1280, "height": 720, "faces": list(faces), "objects": []}
+
+    walking = [shot(at("Rohan", 100, "known")), shot(at(None, 140, "unknown")), shot(at("Rohan", 180, "known"))]
+    result = summarize(walking)
+    assert (result["summary"], result["unknown_faces"], result["known_only"]) == ("Rohan", 0, True)
+    # Someone else across the picture, or beside Rohan in the same frame, is still a stranger.
+    far = summarize([shot(at("Rohan", 100, "known")), shot(at(None, 900, "unknown"))])
+    beside = summarize([shot(at("Rohan", 100, "known"), at(None, 160, "unknown")), shot(at(None, 140, "unknown"))])
+    assert far["unknown_faces"] == beside["unknown_faces"] == 1
+    # Too many frames away to follow.
+    late = summarize([shot(at("Rohan", 100, "known")), *[shot() for _ in range(2)], shot(at(None, 100, "unknown"))])
+    assert late["identity"] == "unknown"
 
 
 def test_uncertain_and_unknown_never_count_as_known() -> None:
