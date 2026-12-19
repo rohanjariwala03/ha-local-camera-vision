@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.1
+
+- **One visitor is no longer also "1 unknown face".** When someone was recognized in some frames but not in
+  others (turned away, in shadow, moving), the alert said "Rohan and an unknown person". An unrecognized face
+  close to where a recognized person was a frame or two before or after now counts as that person. Someone
+  elsewhere in the picture, or beside them in the same frame, is still a stranger.
+  ([#63](https://github.com/rohanjariwala03/ha-local-camera-vision/issues/63))
+
 ## 0.10.0
 
 - **Pro, $10 once.** Everything for your cameras stays free, Blink included, along with person, vehicle and

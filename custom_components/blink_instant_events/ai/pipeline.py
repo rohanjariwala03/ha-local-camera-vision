@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 import hashlib
 import io
 import logging
+import math
 from pathlib import Path
 from typing import Any
 
@@ -48,6 +49,8 @@ KEEP_ROWS = 1000
 PROBE_INTERVAL = timedelta(minutes=10)
 IMAGE_TTL = timedelta(hours=24)  # how long the signed image link in an event (and so in history) works
 CONFIRM_FRAMES = 2  # frames a name must match in before it counts as known
+TRACK_FRAMES = 2  # an unrecognized face is matched to a known one at most this many frames away
+TRACK_DISTANCE = 1.5  # face sizes a face may move per frame (about a second) and still be the same one
 STRONG_MATCH = 0.5  # SFace cosine similarity at which one frame is enough (the add-on's threshold is 0.363)
 PETS = {"cat", "dog"}
 PARKED_IOU = 0.6  # a vehicle box overlapping one from the camera's previous detection this much is parked
@@ -67,14 +70,42 @@ def _match(face: dict[str, Any]) -> str:
     return face.get("match") or ("known" if face.get("name") else "unknown")
 
 
+def _same_face(
+    a: dict[str, Any], frame_a: dict[str, Any], b: dict[str, Any], frame_b: dict[str, Any], gap: int
+) -> bool:
+    """Whether one face could have moved from a to b in `gap` frames: TRACK_DISTANCE face sizes a frame."""
+    ax, ay, aw, ah = _norm(a["box"], frame_a)
+    bx, by, bw, bh = _norm(b["box"], frame_b)
+    size = max(aw, ah, bw, bh)
+    return math.dist((ax + aw / 2, ay + ah / 2), (bx + bw / 2, by + bh / 2)) <= TRACK_DISTANCE * size * gap
+
+
+def _tracked_to(index: int, face: dict[str, Any], frames: list[dict[str, Any]], known: set[str]) -> bool:
+    """Whether an unrecognized face is a confirmed person seen nearby in a frame close by (issue #63).
+
+    Not if that person is also in this frame: then this face is someone else.
+    ponytail: position only; someone who steps into the exact spot a known person just left counts as them.
+    """
+    here = {f["name"] for f in frames[index]["faces"] if _match(f) == "known"}
+    for other in range(max(0, index - TRACK_FRAMES), min(len(frames), index + TRACK_FRAMES + 1)):
+        for seen in frames[other]["faces"] if other != index else ():
+            name = seen.get("name") if _match(seen) == "known" else None
+            if name in known and name not in here:
+                if _same_face(face, frames[index], seen, frames[other], abs(other - index)):
+                    return True
+    return False
+
+
 def identities(frames: list[dict[str, Any]]) -> tuple[list[str], list[str], int, dict[str, float]]:
-    """(confirmed names, uncertain names, most unknown faces in one frame, best similarity per name)."""
+    """(confirmed names, uncertain names, most unknown faces in one frame, best similarity per name).
+
+    A face recognized in some frames and not in others (turned away, in shadow) is followed by where it is,
+    so one visitor isn't also counted as an unknown face.
+    """
     hits: dict[str, int] = {}
     best: dict[str, float] = {}
     uncertain: set[str] = set()
-    unknown = 0
     for frame in frames:
-        unknown_here = 0
         for face in frame["faces"]:
             match = _match(face)
             if match == "known":
@@ -83,12 +114,17 @@ def identities(frames: list[dict[str, Any]]) -> tuple[list[str], list[str], int,
                 best[name] = max(best.get(name, 0.0), float(face.get("similarity", 1.0)))
             elif match == "uncertain" and face.get("candidate"):
                 uncertain.add(face["candidate"])
-            elif match == "unclear":
-                continue  # too blurred to say; the person box still counts (and unknown_person, if no name)
-            else:
-                unknown_here += 1
-        unknown = max(unknown, unknown_here)
     known = sorted(name for name, count in hits.items() if count >= CONFIRM_FRAMES or best[name] >= STRONG_MATCH)
+    unknown = 0
+    for index, frame in enumerate(frames):
+        # "unclear" is too blurred to say: the person box still counts (and unknown_person, if no name).
+        strangers = [
+            face
+            for face in frame["faces"]
+            if _match(face) not in ("known", "uncertain", "unclear")
+            and not _tracked_to(index, face, frames, set(known))
+        ]
+        unknown = max(unknown, len(strangers))
     uncertain = (uncertain | set(hits)) - set(known)
     return known, sorted(uncertain), unknown, {name: round(best[name], 3) for name in known}
 
