@@ -36,6 +36,7 @@ from homeassistant.util import dt as dt_util, slugify
 from ..const import CONF_VISION_TOKEN, CONF_VISION_URL, DOMAIN, EVENT_DETECTION, SIGNAL_DETECTION, SIGNAL_EVENT
 from ..pro import is_pro
 from ..providers.base import CameraEvent, Source
+from .visitors import VISITOR_DAYS, Visitors
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -115,22 +116,49 @@ def identities(frames: list[dict[str, Any]]) -> tuple[list[str], list[str], int,
             elif match == "uncertain" and face.get("candidate"):
                 uncertain.add(face["candidate"])
     known = sorted(name for name, count in hits.items() if count >= CONFIRM_FRAMES or best[name] >= STRONG_MATCH)
-    unknown = 0
-    for index, frame in enumerate(frames):
-        # "unclear" is too blurred to say: the person box still counts (and unknown_person, if no name).
-        strangers = [
-            face
-            for face in frame["faces"]
-            if _match(face) not in ("known", "uncertain", "unclear")
-            and not _tracked_to(index, face, frames, set(known))
-        ]
-        unknown = max(unknown, len(strangers))
+    per_frame = [index for index, _face in strangers(frames, known)]
+    unknown = max((per_frame.count(index) for index in set(per_frame)), default=0)
     uncertain = (uncertain | set(hits)) - set(known)
     return known, sorted(uncertain), unknown, {name: round(best[name], 3) for name in known}
 
 
-def summarize(frames: list[dict[str, Any]]) -> dict[str, Any]:
-    """One answer for an event from its frames: who, who maybe, how many unknown faces, which kinds of things."""
+def strangers(frames: list[dict[str, Any]], known: list[str]) -> list[tuple[int, dict[str, Any]]]:
+    """(frame index, face) of every unknown face that isn't a confirmed person followed from a frame close by.
+
+    "unclear" faces are too blurred to say: their person box still counts (and unknown_person, if no name).
+    """
+    return [
+        (index, face)
+        for index, frame in enumerate(frames)
+        for face in frame["faces"]
+        if _match(face) not in ("known", "uncertain", "unclear") and not _tracked_to(index, face, frames, set(known))
+    ]
+
+
+def visitor_faces(
+    frames: list[dict[str, Any]], found: list[tuple[int, dict[str, Any]]]
+) -> list[tuple[list[float], int | None]]:
+    """Strangers' fingerprints for Visitors.sighting, each with the earlier one it was followed from by position."""
+    faces: list[tuple[list[float], int | None]] = []
+    for n, (index, face) in enumerate(found):
+        followed = next(
+            (
+                m
+                for m in range(n - 1, -1, -1)
+                if 0 < index - found[m][0] <= TRACK_FRAMES
+                and _same_face(face, frames[index], found[m][1], frames[found[m][0]], index - found[m][0])
+            ),
+            None,
+        )
+        faces.append((face["feature"], followed))
+    return faces
+
+
+def summarize(frames: list[dict[str, Any]], seen: int = 0) -> dict[str, Any]:
+    """One answer for an event from its frames: who, who maybe, how many unknown faces, which kinds of things.
+
+    `seen`: how often the one stranger in it was seen lately (recurring visitors), counting this time.
+    """
     people, maybe, unknown, matches = identities(frames)
     labels = {obj["group"] for frame in frames for obj in frame["objects"]}
     if any(obj["label"] in PETS for frame in frames for obj in frame["objects"]):
@@ -139,7 +167,13 @@ def summarize(frames: list[dict[str, Any]]) -> dict[str, Any]:
         labels.add("person")
     parts = list(people) + [f"possibly {name}" for name in maybe]
     if unknown:
-        parts.append(f"{unknown} unknown people" if unknown > 1 else "an unknown person")
+        parts.append(
+            f"{unknown} unknown people"
+            if unknown > 1
+            else f"an unknown person (seen {seen} times in {VISITOR_DAYS} days)"
+            if seen > 1
+            else "an unknown person"
+        )
     elif "person" in labels and not parts:
         parts.append("a person")
     parts += [
@@ -362,6 +396,7 @@ class Pipeline:
         self._store: Store[list[dict[str, Any]]] = Store(hass, 1, f"{DOMAIN}.detections")
         self.zones: dict[str, Zone] = {}  # camera ("<entry id>/<slug>") -> where detections count
         self._zones: Store[dict[str, list[list[float]]]] = Store(hass, 1, f"{DOMAIN}.zones")
+        self.visitors = Visitors(hass)
         # ponytail: one analysis at a time across all cameras; the add-on runs one model at a time anyway.
         self._lock = asyncio.Lock()
         self._loaded = False
@@ -382,6 +417,7 @@ class Pipeline:
             self._loaded = True
             self.rows = {row["id"]: row for row in await self._store.async_load() or []}
             zones = await self._zones.async_load() or {}
+            await self.visitors.async_load()
             self.zones = {camera: [(x, y) for x, y in points] for camera, points in zones.items()}
 
     def set_zone(self, camera: str, zone: Zone | None) -> None:
@@ -510,6 +546,15 @@ class Pipeline:
             for name, (index, box) in matched_faces(frames).items():
                 crop = await self.hass.async_add_executor_job(crop_face, jpegs[index], box)
                 await self.hass.async_add_executor_job(self._save, self.named_face_path(key, name), crop)
+        pro = is_pro(self.hass)
+        visitors: list[str] = []
+        face_visitors: dict[str, str] = {}  # teachable face number -> visitor, so "This is…" can forget them
+        if pro:  # recurring visitors are Pro; without it no stranger's fingerprint is kept
+            found = [(i, face) for i, face in strangers(frames, identities(frames)[0]) if face.get("feature")]
+            visitors = self.visitors.sighting(visitor_faces(frames, found), created)
+            of_face = {id(face): visitor for (_i, face), visitor in zip(found, visitors, strict=True)}
+            face_visitors = {str(n): of_face[id(face)] for n, face in enumerate(faces, 1) if id(face) in of_face}
+        described = [self.visitors.describe(visitor) for visitor in dict.fromkeys(visitors)]
         row = {
             "id": key,
             "entry_id": source.entry_id,
@@ -520,9 +565,11 @@ class Pipeline:
             "slug": source.slug,
             "created_at": created.isoformat(),
             "analyzed_at": dt_util.utcnow().isoformat(),
-            **summarize(frames),
+            **summarize(frames, max((visitor["seen"] for visitor in described), default=0)),
+            "visitors": described,
+            "visitor_faces": face_visitors,
             # Teaching from a detection and the doorbell sentence are Pro; 0 also hides the alerts' "This is…".
-            "faces_to_teach": len(faces) if (pro := is_pro(self.hass)) else 0,
+            "faces_to_teach": len(faces) if pro else 0,
             "doorbell": doorbell,
         }
         if empty and not row["labels"]:
@@ -626,6 +673,7 @@ PUBLIC = (
     "confidence",
     "known_only",
     "faces_to_teach",
+    "visitors",
     "doorbell",
     "at_the_door",
 )

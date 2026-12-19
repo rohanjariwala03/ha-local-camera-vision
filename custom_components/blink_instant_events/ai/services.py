@@ -142,7 +142,12 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 raise ServiceValidationError(translation_key="pro_people", **pro)
         photo = await _picture(hass, call.data)
         force = "?force=1" if call.data["force"] else ""
-        return await _vision(hass, "POST", f"/people/{quote(call.data['name'], safe='')}{force}", photo)
+        answer = await _vision(hass, "POST", f"/people/{quote(call.data['name'], safe='')}{force}", photo)
+        if detection := call.data.get("detection"):  # a recurring visitor now has a name: no longer a stranger
+            pipeline = get_pipeline(hass)
+            if visitor := (pipeline.rows.get(detection, {}).get("visitor_faces") or {}).get(str(call.data["face"])):
+                pipeline.visitors.forget(visitor)
+        return answer
 
     async def delete_face(call: ServiceCall) -> ServiceResponse:
         return await _vision(hass, "DELETE", f"/people/{quote(call.data['name'], safe='')}")
@@ -192,6 +197,15 @@ def async_setup_services(hass: HomeAssistant) -> None:
         hass, DOMAIN, "not_this_person", not_this_person, NOT_THEM, supports_response=SupportsResponse.OPTIONAL
     )
     async_register_admin_service(hass, DOMAIN, "set_zone", set_zone, ZONE)
+
+    async def forget_visitors(_call: ServiceCall) -> ServiceResponse:
+        pipeline = get_pipeline(hass)
+        await pipeline.async_load()
+        return {"forgotten": pipeline.visitors.forget()}
+
+    async_register_admin_service(
+        hass, DOMAIN, "forget_visitors", forget_visitors, vol.Schema({}), supports_response=SupportsResponse.OPTIONAL
+    )
     hass.services.async_register(
         DOMAIN, "process_snapshot", process_snapshot, SNAPSHOT, supports_response=SupportsResponse.OPTIONAL
     )

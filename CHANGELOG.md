@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0
+
+- **Recurring visitors (Pro).** A stranger seen before is recognized as the same stranger: the alert says
+  "An unknown person (seen 4 times in 30 days)", and each detection lists its `visitors` with their number,
+  visits and first visit. Name one with **This is…** and they become a known person. Only face fingerprints
+  are kept, no pictures, in Home Assistant's storage, and each visitor is forgotten 30 days after their last
+  visit; the new `forget_visitors` action clears them all. Needs Camera Vision 0.4.0, which sends the
+  fingerprint of each unknown face.
+
 ## 0.10.1
 
 - **One visitor is no longer also "1 unknown face".** When someone was recognized in some frames but not in

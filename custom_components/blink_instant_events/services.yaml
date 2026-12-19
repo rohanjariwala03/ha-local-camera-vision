@@ -93,3 +93,5 @@ set_zone:
       example: "[[0, 40], [100, 40], [100, 100], [0, 100]]"
       selector:
         object:
+
+forget_visitors:

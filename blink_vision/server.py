@@ -1,6 +1,6 @@
 """Camera Vision: who and what is in a picture, on your own hardware.
 
-POST /analyze           JPEG body -> {"objects": [...], "faces": [...]}
+POST /analyze           JPEG body -> {"objects": [...], "faces": [...]}; unknown faces carry their "feature"
 GET  /people            -> {"people": [{"name", "photos"}]}
 POST /people/<name>     JPEG body: learn this face (the largest one in the photo); ?force=1 past a look-alike
 POST /people/<name>/not JPEG body: this face is not <name>; it stops matching them (their photos are kept)
@@ -261,6 +261,9 @@ def analyze(image: np.ndarray) -> dict:
         face = identify(feature) | {"score": round(float(row[-1]), 3), "box": box(*row[:4])}
         if face["match"] != "known" and sharpness(image, row) < SETTINGS["min_detect_sharpness"]:
             face |= {"match": "unclear", "candidate": None}
+        if face["match"] == "unknown":
+            # Its fingerprint, so Home Assistant can tell a stranger seen before (recurring visitors); no picture.
+            face["feature"] = [round(float(v), 4) for v in feature]
         named.append(face)
     height, width = image.shape[:2]
     return {"width": width, "height": height, "objects": found_objects, "faces": named}

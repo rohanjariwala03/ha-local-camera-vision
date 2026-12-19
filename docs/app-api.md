@@ -91,6 +91,7 @@ Home Assistant does not count it as a failed login and ban the phone's IP).
         "matches": {"Rohan": 0.71},
         "confidence": 0.92,
         "known_only": false,
+        "visitors": [{"number": 3, "seen": 4, "first_seen": "2026-12-02T09:12:40+00:00"}],
         "image_url": "/api/blink_instant_events/detections/7bc0…f41.jpg"
       }
     }
@@ -103,7 +104,9 @@ Home Assistant does not count it as a failed login and ban the phone's IP).
 `smart_detection` says whether the add-on is reachable. `GET <image_url>` (bearer) → the analyzed
 frame with boxes drawn. `people` are confirmed matches (2 frames, or 1 with similarity ≥ 0.5);
 `uncertain` names only possibly match and never count as known; `identity` is the most cautious
-reading (`unknown` > `uncertain` > `known`, or `null` without a face). The same detection fields, for
+reading (`unknown` > `uncertain` > `known`, or `null` without a face). `visitors` (Pro, Camera Vision 0.4.0)
+lists each stranger in it as a recurring visitor: `seen` counts their visits in the last 30 days, this one
+included. The same detection fields, for
 any camera including local ones, are on `sensor.<camera>_last_detection`.
 
 Limits: `hours` 0.1–720, `pages` 1–10 (cloud pages of ~25), `limit` 1–100. Newest first.
