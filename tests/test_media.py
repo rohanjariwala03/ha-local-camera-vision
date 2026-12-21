@@ -68,6 +68,23 @@ async def test_snapshot_after_motion(hass: HomeAssistant, setup_entry: MockConfi
     assert cam.snap_picture.await_count == 1
 
 
+CLIPS = "custom_components.blink_instant_events.providers.blink.clips"
+
+
+async def test_clips_on_blinkpy_0_25(setup_entry: MockConfigEntry, hass_client) -> None:
+    """blinkpy 0.25 has no request_clips: pages are asked for by number until one comes back empty."""
+    from blinkpy import api as blink_api  # noqa: PLC0415
+
+    created = (dt_util.utcnow() - timedelta(hours=1)).isoformat()
+    media = {"media": [{"device_name": "Backyard", "media": "/clip/1.mp4", "created_at": created}]}
+    videos = AsyncMock(side_effect=[media, {"media": []}])
+    with patch.dict(vars(blink_api)), patch(f"{CLIPS}.blink_api.request_videos", videos):
+        vars(blink_api).pop("request_clips", None)
+        resp = await (await hass_client()).get("/api/blink_instant_events/clips?source=cloud&pages=10")
+    assert [clip["slug"] for clip in (await resp.json())["clips"]] == ["backyard"]
+    assert [call.kwargs["page"] for call in videos.call_args_list] == [1, 2]
+
+
 async def test_clips_api(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,  # before setup_entry: the integration's session must be the mock
@@ -81,12 +98,12 @@ async def test_clips_api(
     media = {"media": [{"device_name": "Backyard", "media": "/clip/1.mp4", "created_at": created, "size": 1234}]}
     aioclient_mock.get("https://rest-u001/clip/1.mp4", content=b"mp4-bytes")
     client = await hass_client()
-    with patch(
-        "custom_components.blink_instant_events.providers.blink.clips.blink_api.request_videos",
-        AsyncMock(side_effect=[media, {"media": []}]),
-    ):
+    # blinkpy 0.26 pages by key: one request per page, and the last page has no key.
+    pages = AsyncMock(side_effect=[media | {"pagination_key": "p2"}, {"media": [], "pagination_key": None}])
+    with patch(f"{CLIPS}.blink_api.request_clips", pages, create=True):
         resp = await client.get("/api/blink_instant_events/clips?source=both&hours=720&limit=100&pages=10")
     assert resp.status == HTTPStatus.OK
+    assert [call.kwargs["pagination_key"] for call in pages.call_args_list] == [None, "p2"]
     (clip,) = (await resp.json())["clips"]
     assert {k: clip[k] for k in ("source", "slug", "camera_name", "size", "cached")} == {
         "source": "cloud",

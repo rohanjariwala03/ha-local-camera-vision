@@ -120,8 +120,14 @@ class Clips:
 
     async def _cloud(self, since: datetime, pages: int) -> list[dict[str, Any]]:
         clips = []
+        key = None
         for page in range(1, pages + 1):
-            response = await blink_api.request_videos(self.blink, time=since.timestamp(), page=page)
+            if hasattr(blink_api, "request_clips"):
+                # blinkpy 0.26: the Blink app's clip list, paged by key. Its request_videos(page=n) walks pages
+                # 1..n again on every call, so asking for 10 pages that way would be 55 requests.
+                response = await blink_api.request_clips(self.blink, time=since.timestamp(), pagination_key=key)
+            else:  # ponytail: blinkpy 0.25 (Home Assistant's Blink before 2027.1); drop once 0.26 is everywhere
+                response = await blink_api.request_videos(self.blink, time=since.timestamp(), page=page)
             media = response.get("media") if isinstance(response, dict) else None
             if not media:
                 break
@@ -139,6 +145,8 @@ class Clips:
                         "url": f"{self.blink.urls.base_url}{path}",
                     }
                 )
+            if hasattr(blink_api, "request_clips") and not (key := response.get("pagination_key")):
+                break
         return clips
 
     async def _local(self, since: datetime) -> list[dict[str, Any]]:

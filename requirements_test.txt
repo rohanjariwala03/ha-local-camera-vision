@@ -1,5 +1,5 @@
 pytest-homeassistant-custom-component==0.13.372
-blinkpy==0.25.9
+blinkpy==0.26.0
 firebase-messaging==0.4.5
 ha-ffmpeg==3.2.2
 PyTurboJPEG==1.8.3
