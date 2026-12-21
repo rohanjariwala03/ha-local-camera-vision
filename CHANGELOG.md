@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.1
+
+- Fixed: `process_snapshot` on a camera Local Camera Vision watches (a Home Assistant camera, an RTSP
+  camera or a Blink camera) returned the detection but didn't update that camera's sensors, event entity
+  or Visitors calendar, and ignored its detection zone. It now counts like a motion. Other cameras still
+  just get the answer. ([#66](https://github.com/rohanjariwala03/ha-local-camera-vision/issues/66))
+
 ## 0.11.0
 
 - **Recurring visitors (Pro).** A stranger seen before is recognized as the same stranger: the alert says
