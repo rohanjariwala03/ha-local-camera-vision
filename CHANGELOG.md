@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.2
+
+- **Ready for blinkpy 0.26**, which Home Assistant's own Blink integration switches to in 2027.1. Cloud clips
+  are listed through the Blink app's current clip list, one request per page. blinkpy 0.26 still has the
+  old call, but it asks for every earlier page again on each call: 55 requests for 10 pages. With 0.26,
+  Photo Capture stills no longer show up among clips. Works with blinkpy 0.25.9 as before; tests now run
+  on 0.26.0.
+
 ## 0.11.1
 
 - Fixed: `process_snapshot` on a camera Local Camera Vision watches (a Home Assistant camera, an RTSP
