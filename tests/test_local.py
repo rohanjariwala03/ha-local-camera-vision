@@ -153,7 +153,8 @@ async def test_rtsp_camera_without_blink(
         assert last.state == "Rohan" and last.attributes["identity"] == "known"
         assert last.attributes["location"] == "local" and last.attributes["provider"] == "rtsp"
         assert hass.states.get("image.porch_last_detection").state != "unavailable"
-        analyze = next(call for call in aioclient_mock.mock_calls if str(call[1]).endswith("/analyze"))
+        analyze = next(call for call in aioclient_mock.mock_calls if call[1].path == "/analyze")
+        assert analyze[1].query == {"packages": "1"}  # Pro (the test entries predate it): packages asked for
         assert analyze[3]["Authorization"] == "Bearer t0k"
 
         await _until(lambda: hass.states.get("event.porch_event").attributes.get("event_type") == "recording")

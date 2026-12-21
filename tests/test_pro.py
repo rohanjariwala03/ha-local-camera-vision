@@ -133,9 +133,9 @@ async def test_free_install(
     mock_blink: MagicMock,
     aioclient_mock: AiohttpClientMocker,
 ) -> None:
-    """Free: 2 known people, no teaching from a detection, no doorbell sentence, no visitors calendar.
+    """Free: 2 known people, no teaching from a detection, no doorbell sentence, no visitors calendar, no packages.
 
-    Entering a key reloads everything, and the calendars appear.
+    Entering a key reloads everything, and the calendars and package sensors appear.
     """
     aioclient_mock.get(f"{VISION}/health", json={"ok": True})
     aioclient_mock.post(f"{VISION}/analyze", json=STRANGER)
@@ -147,6 +147,8 @@ async def test_free_install(
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
     assert hass.states.get("calendar.backyard_visitors") is None
+    assert hass.states.get("binary_sensor.backyard_package") is None
+    assert hass.states.get("binary_sensor.backyard_pet") is not None
 
     picture = io.BytesIO()
     Image.new("RGB", (640, 360), "gray").save(picture, "JPEG")
@@ -154,6 +156,7 @@ async def test_free_install(
     source = vision.source(mock_blink.cameras["Backyard"])
     row = await vision.pipeline.async_analyze(source, "a" * 24, [picture.getvalue()], dt_util.utcnow(), doorbell=True)
     assert (row["at_the_door"], row["faces_to_teach"]) == (None, 0)
+    assert all(not call[1].query for call in aioclient_mock.mock_calls if call[1].path == "/analyze")  # no CLIP
 
     async def enroll(**data: object) -> object:
         return await hass.services.async_call(DOMAIN, "enroll_face", data, blocking=True, return_response=True)
@@ -181,3 +184,4 @@ async def test_free_install(
     )
     await hass.async_block_till_done()
     assert hass.states.get("calendar.backyard_visitors") is not None
+    assert hass.states.get("binary_sensor.backyard_package").state == "off"

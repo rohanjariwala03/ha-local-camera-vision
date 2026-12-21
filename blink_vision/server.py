@@ -1,6 +1,7 @@
 """Camera Vision: who and what is in a picture, on your own hardware.
 
-POST /analyze           JPEG body -> {"objects": [...], "faces": [...]}; unknown faces carry their "feature"
+POST /analyze           JPEG body -> {"objects": [...], "faces": [...]}; unknown faces carry their "feature";
+                        ?packages=1 adds "package" (CLIP's likelihood) when a package is in the picture
 GET  /people            -> {"people": [{"name", "photos"}]}
 POST /people/<name>     JPEG body: learn this face (the largest one in the photo); ?force=1 past a look-alike
 POST /people/<name>/not JPEG body: this face is not <name>; it stops matching them (their photos are kept)
@@ -12,7 +13,9 @@ Every other call needs `Authorization: Bearer <token>`. The token comes from BLI
 made once and kept in /data/token; as an add-on it is handed to Home Assistant through Supervisor discovery.
 
 Models from the OpenCV Model Zoo: YuNet finds faces, SFace tells them apart, YOLOX-S finds people,
-vehicles and animals. As an add-on it is only reachable on Home Assistant's internal network.
+vehicles and animals. CLIP (OpenAI, ViT-B/32) tells whether a package is in the picture, by how much more
+the picture is like one of PROMPTS' package sentences than like the others. As an add-on it is only
+reachable on Home Assistant's internal network.
 
 Recognition is a likelihood: a face at least `same_person` similar to someone's photos is that person,
 one between `uncertain_from` and `same_person` is only possibly them, anything less is unknown. A face at least
@@ -40,6 +43,7 @@ import urllib.request
 
 import cv2
 import numpy as np
+import onnxruntime
 
 MODELS = Path(os.environ.get("MODELS", "/models"))
 DATA = Path(os.environ.get("DATA", "/data"))
@@ -63,7 +67,13 @@ SETTINGS: dict[str, float] = {
     "same_person": 0.363,  # SFace cosine similarity threshold (OpenCV's recommendation)
     "uncertain_from": 0.30,
     "object_score": 0.45,
+    "package_score": 0.5,  # CLIP's likelihood (0-1) that the picture shows a package
 }
+PROMPTS = Path(os.environ.get("PROMPTS", Path(__file__).with_name("prompts.json")))
+CLIP_SIZE = 224
+CLIP_MEAN = np.array([0.48145466, 0.4578275, 0.40821073], np.float32)
+CLIP_STD = np.array([0.26862954, 0.26130258, 0.27577711], np.float32)
+CLIP_SCALE = 100.0  # CLIP's learned logit scale
 NMS = 0.5
 SIZE = 640
 
@@ -86,6 +96,9 @@ lock = threading.Lock()
 detector: Any = None
 recognizer: Any = None
 yolox: Any = None
+clip: Any = None
+prompt_vectors = np.zeros((0, 512), np.float32)
+package_prompts = 0  # the first this many prompts are packages
 GRID = STRIDE = np.zeros((0, 2))
 TOKEN = ""
 
@@ -145,8 +158,8 @@ def announce() -> None:
 
 
 def load_models() -> None:
-    """The three networks and YOLOX's anchor grid."""
-    global detector, recognizer, yolox, GRID, STRIDE  # noqa: PLW0603
+    """The four networks, YOLOX's anchor grid and CLIP's prompts."""
+    global detector, recognizer, yolox, clip, prompt_vectors, package_prompts, GRID, STRIDE  # noqa: PLW0603
     detector = cv2.FaceDetectorYN.create(
         str(MODELS / "face_detection_yunet_2023mar.onnx"), "", (320, 320), SETTINGS["face_score"], 0.3, 5000
     )
@@ -159,6 +172,13 @@ def load_models() -> None:
         grids.append(np.stack((xs, ys), 2).reshape(-1, 2))
         strides.append(np.full((side * side, 1), stride))
     GRID, STRIDE = np.concatenate(grids), np.concatenate(strides)
+    options = onnxruntime.SessionOptions()
+    options.intra_op_num_threads = 2  # like OpenCV's nets: leave Home Assistant room on a small box
+    clip = onnxruntime.InferenceSession(
+        str(MODELS / "vision_model_quantized.onnx"), options, providers=["CPUExecutionProvider"]
+    )
+    prompts = json.loads(PROMPTS.read_text())
+    prompt_vectors, package_prompts = np.array(prompts["vectors"], np.float32), prompts["package"]
 
 
 def load_people() -> None:
@@ -223,6 +243,26 @@ def objects(image: np.ndarray) -> list[dict]:
     return found
 
 
+def package(image: np.ndarray) -> float:
+    """CLIP's likelihood that the picture shows a package: softmax over the prompts, the package ones summed.
+
+    The whole frame is padded square (not cropped, as CLIP usually is), so a box at the edge still counts.
+    ponytail: one look at the whole frame; a small box far away can slip under 224 px. Tiles if that bites.
+    """
+    height, width = image.shape[:2]
+    side = max(height, width)
+    square = np.zeros((side, side, 3), np.uint8)
+    square[(side - height) // 2 : (side - height) // 2 + height, (side - width) // 2 : (side - width) // 2 + width] = (
+        image
+    )
+    pixels = cv2.resize(cv2.cvtColor(square, cv2.COLOR_BGR2RGB), (CLIP_SIZE, CLIP_SIZE), interpolation=cv2.INTER_CUBIC)
+    pixels = ((pixels.astype(np.float32) / 255 - CLIP_MEAN) / CLIP_STD).transpose(2, 0, 1)[np.newaxis]
+    vector = clip.run(["image_embeds"], {"pixel_values": pixels})[0][0]
+    logits = CLIP_SCALE * prompt_vectors @ (vector / np.linalg.norm(vector))
+    odds = np.exp(logits - logits.max())
+    return float(odds[:package_prompts].sum() / odds.sum())
+
+
 def box(x: float, y: float, w: float, h: float) -> list[int]:
     return [round(float(v)) for v in (x, y, w, h)]
 
@@ -253,9 +293,10 @@ def identify(feature: np.ndarray) -> dict[str, Any]:
     return match | {"similarity": round(similarity, 3)}
 
 
-def analyze(image: np.ndarray) -> dict:
+def analyze(image: np.ndarray, packages: bool = False) -> dict:
     with lock:
         found_faces, found_objects = faces(image), objects(image)
+        likelihood = package(image) if packages else 0.0
     named = []
     for row, feature in found_faces:
         face = identify(feature) | {"score": round(float(row[-1]), 3), "box": box(*row[:4])}
@@ -266,7 +307,10 @@ def analyze(image: np.ndarray) -> dict:
             face["feature"] = [round(float(v), 4) for v in feature]
         named.append(face)
     height, width = image.shape[:2]
-    return {"width": width, "height": height, "objects": found_objects, "faces": named}
+    found = {"width": width, "height": height, "objects": found_objects, "faces": named}
+    if likelihood >= SETTINGS["package_score"]:
+        found["package"] = round(likelihood, 3)
+    return found
 
 
 def sharpness(image: np.ndarray, row: np.ndarray) -> float:
@@ -396,7 +440,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self._path()
         try:
             if path == "/analyze":
-                self._send(200, analyze(decode(self._body())))
+                packages = parse_qs(urlsplit(self.path).query).get("packages") == ["1"]
+                self._send(200, analyze(decode(self._body()), packages))
             elif path.startswith("/people/") and (name := self._name("/not")):
                 self._send(200, not_this_person(name, decode(self._body())))
             elif path.startswith("/people/") and (name := self._name()):

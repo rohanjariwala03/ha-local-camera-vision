@@ -23,6 +23,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
 from ..const import SIGNAL_DETECTION
+from ..pro import is_pro
 from .pipeline import PUBLIC, get_pipeline
 
 HOLD_SECONDS = 60
@@ -42,7 +43,9 @@ KINDS: dict[str, Callable[[dict[str, Any]], bool]] = {
     "uncertain_person": lambda row: bool(row.get("uncertain")),
     "vehicle": lambda row: "vehicle" in row["labels"],
     "pet": lambda row: "pet" in row["labels"],
+    "package": lambda row: "package" in row["labels"],
 }
+PRO_KINDS = {"package"}
 PERSON_KINDS = {"person", "known_person", "unknown_person", "uncertain_person"}
 
 
@@ -56,9 +59,13 @@ class Target:
     device_info: DeviceInfo
 
 
-def detection_binary_sensors(target: Target) -> list[DetectionBinarySensor]:
-    """person, known_person, unknown_person, uncertain_person, vehicle and pet for one camera."""
-    return [DetectionBinarySensor(target, kind) for kind in KINDS]
+def detection_binary_sensors(hass: HomeAssistant, target: Target) -> list[DetectionBinarySensor]:
+    """person, known_person, unknown_person, uncertain_person, vehicle, pet and (Pro) package for one camera.
+
+    Gaining or losing Pro reloads every entry (pro.async_watch), which adds or drops the Pro ones.
+    """
+    pro = is_pro(hass)
+    return [DetectionBinarySensor(target, kind) for kind in KINDS if pro or kind not in PRO_KINDS]
 
 
 class DetectionEntity(Entity):

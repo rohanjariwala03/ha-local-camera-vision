@@ -106,7 +106,7 @@ frame with boxes drawn. `people` are confirmed matches (2 frames, or 1 with simi
 `uncertain` names only possibly match and never count as known; `identity` is the most cautious
 reading (`unknown` > `uncertain` > `known`, or `null` without a face). `visitors` (Pro, Camera Vision 0.4.0)
 lists each stranger in it as a recurring visitor: `seen` counts their visits in the last 30 days, this one
-included. The same detection fields, for
+included. `labels` can hold `person`, `vehicle`, `animal`, `pet` and (Pro, Camera Vision 0.5.0) `package`. The same detection fields, for
 any camera including local ones, are on `sensor.<camera>_last_detection`.
 
 Limits: `hours` 0.1–720, `pages` 1–10 (cloud pages of ~25), `limit` 1–100. Newest first.

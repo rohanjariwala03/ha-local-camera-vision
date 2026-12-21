@@ -50,6 +50,7 @@ On every camera:
 | `binary_sensor.<camera>_unknown_person` | An unknown face, or a person whose face couldn't be matched (from behind counts). |
 | `binary_sensor.<camera>_uncertain_identity` | A face that only possibly matches someone; never counted as known. |
 | `binary_sensor.<camera>_vehicle`, `binary_sensor.<camera>_pet` | Cars, trucks, buses, motorcycles, bicycles; cats and dogs. |
+| `binary_sensor.<camera>_package` | Pro. A package in the picture: being delivered or left at the door (see [Packages](#packages)). |
 | `sensor.<camera>_last_detection` | "Rohan and a vehicle", with `people`, `uncertain`, `unknown_faces`, `labels`, `identity`, `matches` (similarity per name), `confidence`, `known_only`, `visitors` (Pro: `number`, `seen` in the last 30 days, `first_seen`, for each stranger in it). |
 | `image.<camera>_last_detection` | The best frame of that detection, boxes drawn. With several faces to teach, they are numbered. |
 | `calendar.<camera>_visitors` | Pro. Who came when: every detection with a person, on Home Assistant's calendar (the last 7 days). |
@@ -102,6 +103,7 @@ Ready-made automations; import one, pick your camera and phone, save.
 | Blueprint | What it does | |
 | --- | --- | --- |
 | Who's at the door | Pro. After a doorbell press: "Alex is at the door" on your phone with the picture, and on speakers if you pick some. **This is…** and **Not Alex** buttons, as below. | [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fwho_is_at_the_door.yaml) |
+| Package alert with picture | Pro. A package on a camera, with the picture. A package left at the door is seen again on every motion, so it alerts at most once per quiet period (2 h by default). | [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fpackage_alert.yaml) |
 | Person alert with picture | A person on a camera, quiet when only family. A face it doesn't know gets a **This is…** button: type a name to teach it. When it names someone, **Not Alex** tells it that face wasn't Alex. | [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fperson_alert.yaml) |
 | Blink doorbell on the TV | A doorbell press plays the live view on a Cast TV that is on. | [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fdoorbell_on_tv.yaml) |
 
@@ -205,6 +207,21 @@ speaker that is never surer than the detection: "Alex is at the door", "It might
 "Someone you don't know is at the door", "Someone rang the doorbell". It arrives about 15 seconds after
 the press. With a subscription, the press's clip is analyzed again later as an ordinary detection.
 
+## Packages
+
+With [Pro](../README.md#free-and-pro), Camera Vision also tells whether a frame shows a package: a box or parcel
+at the door, or someone carrying one. It uses CLIP (OpenAI's ViT-B/32, 8-bit, 89 MB), which compares the
+whole frame against a few sentences ("a parcel left on a porch", "an empty porch", "a car"…) and gives the
+likelihood that a package sentence fits best. A detection with a package gets the `package` label, "and a
+package" in its summary, and turns on `binary_sensor.<camera>_package`. Needs Camera Vision 0.5.0.
+
+- It looks at the whole frame, so a small parcel far from a wide-angle camera can be missed; it works best on
+  a doorbell or a camera that sees the doorstep close up. A detection zone doesn't apply to it.
+- It only looks after motion, like the rest of smart detection: a package is reported when it arrives (or
+  whenever someone walks past it), not when it is picked up.
+- Too many packages that aren't there? Raise `package_score` (0.5 by default) in the add-on options; missed
+  ones, lower it. Without Pro the add-on never runs CLIP.
+
 ## Raspberry Pi 5
 
 Home Assistant OS on a Pi 5 (8 GB, SSD) runs everything: the integration in Home Assistant, Camera Vision as
@@ -220,7 +237,8 @@ an add-on. What matters for speed:
 - **Measure before buying an accelerator.** In the add-on:
   `docker exec -it addon_<repo>_blink_vision python /benchmark.py /media/snapshot.jpg 10`
   prints milliseconds per stage. On an Apple M-series Mac (8 cores) one frame takes about 136 ms
-  (faces 18 ms, objects 121 ms); a Pi 5 has not been measured yet and will be slower. Multiply by the
+  (faces 18 ms, objects 121 ms), and package detection (Pro) adds about 30 ms; a Pi 5 has not been
+  measured yet and will be slower. Multiply by the
   frames per detection to get the delay before a notification.
 - **Detection accelerators** are not supported yet. Hailo (AI HAT+) is the realistic option for a Pi 5, if the
   benchmark shows the CPU is too slow; Coral's Python library is unmaintained. None is required.

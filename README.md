@@ -86,10 +86,11 @@ Or import a ready-made one:
 
 - **Who's at the door** (Pro): after a doorbell press, "Alex is at the door" on your phone and speakers. [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fwho_is_at_the_door.yaml)
 - **Person alert with picture**: quiet when only family, and teach a stranger's face from the alert. [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fperson_alert.yaml)
+- **Package alert with picture** (Pro): a package delivered or left at the door. [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fpackage_alert.yaml)
 - **Blink doorbell on the TV**. [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fdoorbell_on_tv.yaml)
 
 Street traffic setting it off? Give the camera a [detection zone](docs/reference.md#detection-zones). Each
-camera also gets a **Visitors** calendar (who came when; Pro) and `person`, `known_person`, `uncertain_identity`, `vehicle` and `pet` sensors. Home
+camera also gets a **Visitors** calendar (who came when; Pro) and `person`, `known_person`, `uncertain_identity`, `vehicle`, `pet` and (Pro) `package` sensors. Home
 Assistant may add the area to the name (`camera.cameras_outdoor`), so check your entity ids first. The
 [reference](docs/reference.md) lists every entity, action and option.
 
@@ -108,6 +109,7 @@ extras on top of smart detection.
 | | "Alex is at the door" and the Who's at the door blueprint |
 | | The **Visitors** calendar |
 | | Recurring visitors: "An unknown person (seen 4 times in 30 days)" |
+| | Package detection: "A person and a package", a `package` sensor and the Package alert blueprint |
 
 Already set up before Pro existed? You keep all of it, no key needed. One key covers every camera in
 your Home Assistant: paste it in any camera's **Configure** form, under **Pro license key**. It's checked
@@ -120,7 +122,7 @@ honor system: the code is MIT, and nothing stops you from building it yourself.
 | --- | --- | --- |
 | Motion, snapshots, live view | your network | Blink's cloud |
 | Recordings | your Home Assistant media folder | Blink's clips, fetched from Blink |
-| Face, person, vehicle and pet detection | your network | your network, on frames from Blink |
+| Face, person, vehicle, pet and package detection | your network | your network, on frames from Blink |
 | Face database | the add-on, in your backups | same |
 | Recurring visitors (Pro) | strangers' face fingerprints, no pictures, in Home Assistant's storage for 30 days | same |
 

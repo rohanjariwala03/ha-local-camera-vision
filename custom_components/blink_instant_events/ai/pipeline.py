@@ -53,7 +53,7 @@ CONFIRM_FRAMES = 2  # frames a name must match in before it counts as known
 TRACK_FRAMES = 2  # an unrecognized face is matched to a known one at most this many frames away
 TRACK_DISTANCE = 1.5  # face sizes a face may move per frame (about a second) and still be the same one
 STRONG_MATCH = 0.5  # SFace cosine similarity at which one frame is enough (the add-on's threshold is 0.363)
-PETS = {"cat", "dog"}
+PETS = {"cat", "dog"}  # and Camera Vision's "package" (Pro): CLIP's likelihood, in frames that show one
 PARKED_IOU = 0.6  # a vehicle box overlapping one from the camera's previous detection this much is parked
 ZONE_COLOR = (0, 255, 255)
 COLORS = {
@@ -163,6 +163,8 @@ def summarize(frames: list[dict[str, Any]], seen: int = 0) -> dict[str, Any]:
     labels = {obj["group"] for frame in frames for obj in frame["objects"]}
     if any(obj["label"] in PETS for frame in frames for obj in frame["objects"]):
         labels.add("pet")
+    if any("package" in frame for frame in frames):
+        labels.add("package")
     if people or maybe or unknown:
         labels.add("person")
     parts = list(people) + [f"possibly {name}" for name in maybe]
@@ -177,7 +179,9 @@ def summarize(frames: list[dict[str, Any]], seen: int = 0) -> dict[str, Any]:
     elif "person" in labels and not parts:
         parts.append("a person")
     parts += [
-        f"a {label}" if label == "vehicle" else f"an {label}" for label in ("vehicle", "animal") if label in labels
+        f"an {label}" if label == "animal" else f"a {label}"
+        for label in ("vehicle", "animal", "package")
+        if label in labels
     ]
     text = f"{', '.join(parts[:-1])} and {parts[-1]}" if len(parts) > 1 else (parts[0] if parts else "nothing found")
     scores = [obj.get("score", 0.0) for frame in frames for obj in frame["objects"]]
@@ -516,13 +520,13 @@ class Pipeline:
         if not jpegs or self.url is None:
             raise RuntimeError("no frames" if not jpegs else "Camera Vision is not reachable")
         await self.async_load()
+        pro = is_pro(self.hass)
+        analyze = f"{self.url}/analyze?packages=1" if pro else f"{self.url}/analyze"  # packages are Pro
         async with self._lock:
             session = async_get_clientsession(self.hass)
             frames = []
             for jpeg in jpegs:
-                async with session.post(
-                    f"{self.url}/analyze", data=jpeg, headers=self._headers(), timeout=TIMEOUT
-                ) as resp:
+                async with session.post(analyze, data=jpeg, headers=self._headers(), timeout=TIMEOUT) as resp:
                     if resp.status == 401:
                         raise RuntimeError("Camera Vision refused the token; set it up again")
                     resp.raise_for_status()
@@ -546,7 +550,6 @@ class Pipeline:
             for name, (index, box) in matched_faces(frames).items():
                 crop = await self.hass.async_add_executor_job(crop_face, jpegs[index], box)
                 await self.hass.async_add_executor_job(self._save, self.named_face_path(key, name), crop)
-        pro = is_pro(self.hass)
         visitors: list[str] = []
         face_visitors: dict[str, str] = {}  # teachable face number -> visitor, so "This is…" can forget them
         if pro:  # recurring visitors are Pro; without it no stranger's fingerprint is kept

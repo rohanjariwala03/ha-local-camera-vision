@@ -53,6 +53,7 @@ def frame(faces: list[str | None] = (), objects: list[str] = ()) -> dict:
         ([frame(objects=["person"])], "A person", False),
         ([frame(objects=["car"]), frame(objects=["dog"])], "A vehicle and an animal", False),
         ([frame(["Rohan", "Priya"], ["car"])], "Priya, Rohan and a vehicle", True),
+        ([frame(objects=["person"]), frame() | {"package": 0.8}], "A person and a package", False),  # Pro
         ([frame()], "Nothing found", False),
     ],
 )

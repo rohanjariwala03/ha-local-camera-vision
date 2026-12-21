@@ -18,10 +18,14 @@ MODELS = {
     ),
 }
 
+# CLIP ViT-B/32 (OpenAI, MIT), image half only, quantized to 8 bits: 89 MB instead of 352.
+CLIP = "https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/main/onnx/"
+MODELS[CLIP + "vision_model_quantized.onnx"] = "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299"
+
 target = Path(sys.argv[1])
 target.mkdir(parents=True, exist_ok=True)
 for path, digest in MODELS.items():
-    data = urlopen(ZOO + path, timeout=120).read()
+    data = urlopen(path if path.startswith("https://") else ZOO + path, timeout=300).read()
     if hashlib.sha256(data).hexdigest() != digest:
         sys.exit(f"{path}: unexpected sha256")
     (target / Path(path).name).write_bytes(data)

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.0
+
+- **Package detection (Pro).** A detection that shows a package, whether it's being delivered or left at the
+  door, gets the `package` label and "and a package" in its summary ("A person and a package"), and turns on
+  the new `binary_sensor.<camera>_package`. The new **Package alert with picture** blueprint notifies your
+  phone at most once per quiet period, so a parcel left on the porch doesn't alert on every motion. Needs
+  Camera Vision 0.5.0, which adds CLIP (OpenAI's ViT-B/32, 8-bit): the add-on grows by about 115 MB, and
+  each frame takes about 30 ms longer on an M-series Mac. Without Pro, CLIP never runs. See
+  [Packages](docs/reference.md#packages).
+
 ## 0.11.2
 
 - **Ready for blinkpy 0.26**, which Home Assistant's own Blink integration switches to in 2027.1. Cloud clips

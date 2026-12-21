@@ -135,6 +135,9 @@
       "pet": {
         "name": "Pet"
       },
+      "package": {
+        "name": "Package"
+      },
       "stream_connected": {
         "name": "Stream"
       }
