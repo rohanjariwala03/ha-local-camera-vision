@@ -4,3 +4,5 @@ firebase-messaging==0.4.5
 ha-ffmpeg==3.2.2
 PyTurboJPEG==1.8.3
 imageio-ffmpeg==0.6.0
+# 10.0 dropped util.recover_adapter, which the HA test plugin patches; unpinned, CI picked it up on 2026-12-21.
+habluetooth==7.1.2
