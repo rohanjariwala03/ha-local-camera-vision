@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 from pathlib import Path
 
 
@@ -74,6 +75,9 @@ class FakeRtspCamera:
         if self._process and self._process.returncode is None:
             self._process.kill()
             await self._process.wait()
+        if self._server:  # gone for real: a probe right after must not still get an answer (flaky 401)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._server.wait_closed(), 2)
 
     def _authorized(self, headers: dict[str, str]) -> bool:
         if self.login is None:
