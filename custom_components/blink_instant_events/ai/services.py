@@ -176,8 +176,11 @@ def async_setup_services(hass: HomeAssistant) -> None:
         if not pipeline.enabled:
             await pipeline.async_probe()
         picture = await _picture(hass, call.data)
-        state = hass.states.get(camera)
-        source = Source("", "camera", camera, slugify(camera), state.name if state else camera, "local")
+        try:  # a camera we watch: its sensors, event entity and zone count, as for a motion (issue #66)
+            source = _camera_source(hass, camera)
+        except ServiceValidationError:  # any other camera: only the answer
+            state = hass.states.get(camera)
+            source = Source("", "camera", camera, slugify(camera), state.name if state else camera, "local")
         now = dt_util.utcnow()
         try:
             row = await pipeline.async_analyze(

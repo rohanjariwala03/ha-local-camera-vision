@@ -267,6 +267,17 @@ async def test_home_assistant_camera_without_blink(
     assert hass.states.get("sensor.door_last_detection").state == "An unknown person"
     assert {call[1].host for call in aioclient_mock.mock_calls} == {"vision.test"}
 
+    # Issue #66: process_snapshot on a watched camera updates its entities like a motion does.
+    before = hass.states.get("event.door_event").attributes["detection_id"]
+    with patch(f"{PKG}.ai.services.async_get_image", return_value=picture):
+        answer = await hass.services.async_call(
+            DOMAIN, "process_snapshot", {"camera": "camera.door"}, blocking=True, return_response=True
+        )
+    await hass.async_block_till_done()
+    after = hass.states.get("event.door_event").attributes
+    assert after["detection_id"] == answer["id"] != before
+    assert hass.states.get("sensor.door_last_detection").attributes["detection_id"] == answer["id"]
+
 
 def _jpeg() -> bytes:
     import io  # noqa: PLC0415
