@@ -150,6 +150,26 @@ async def test_person_alert_teaches_on_reply(hass: HomeAssistant, phone: str) ->
     assert notify[1].data["message"] == "Got it: that was Alex."
 
 
+async def test_package_alert(hass: HomeAssistant, phone: str) -> None:
+    """A detection with a package notifies, once per quiet period; one without doesn't."""
+    notify = async_mock_service(hass, "notify", "mobile_app_phone")
+    hass.states.async_set("event.porch", "2026-11-11T11:00:00")
+    await automation(hass, "package_alert.yaml", {"camera": "event.porch", "phone": phone})
+    base = {"event_type": "detection", "camera": "Porch", "image": "/api/x.jpg"}
+    fire(hass, "event.porch", **base, labels=["person"], summary="A person")
+    await hass.async_block_till_done()
+    assert not notify
+
+    fire(hass, "event.porch", **base, labels=["package", "person"], summary="A person and a package", x=1)
+    await hass.async_block_till_done()
+    assert [(call.data["title"], call.data["message"]) for call in notify] == [
+        ("Porch: package", "A person and a package")
+    ]
+    fire(hass, "event.porch", **base, labels=["package"], summary="A package", x=1, y=2)  # still on the porch
+    await hass.async_block_till_done()
+    assert len(notify) == 1
+
+
 async def test_doorbell_on_tv(hass: HomeAssistant) -> None:
     """A press casts the camera; a detection doesn't."""
     show = async_mock_service(hass, "blink_instant_events", "show_on_tv")

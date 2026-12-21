@@ -1,0 +1,61 @@
+blueprint:
+  name: Package alert with picture (Pro)
+  description: >-
+    A phone notification with the picture when a camera sees a package, such as one being delivered or
+    left at the door. A package that stays there is seen again on every motion, so it alerts at most once
+    per quiet period. Needs Local Camera Vision Pro and Camera Vision 0.5 or later.
+  domain: automation
+  source_url: https://github.com/rohanjariwala03/ha-local-camera-vision/blob/main/blueprints/automation/local_camera_vision/package_alert.yaml
+  input:
+    camera:
+      name: Camera
+      description: The camera's event entity, e.g. event.front_door_blink_event or event.porch_event.
+      selector:
+        entity:
+          filter:
+            - integration: blink_instant_events
+              domain: event
+    phone:
+      name: Phone
+      description: The phone (Home Assistant app) to notify.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    quiet_hours:
+      name: Quiet period
+      description: After an alert, no other package alert from this automation for this long.
+      default: 2
+      selector:
+        number:
+          min: 0
+          max: 24
+          step: 0.5
+          unit_of_measurement: h
+
+mode: single
+
+triggers:
+  - trigger: state
+    entity_id: !input camera
+    not_from: unavailable
+
+variables:
+  phone: !input phone
+  notify: "notify.mobile_app_{{ device_attr(phone, 'name') | slugify }}"
+  quiet_hours: !input quiet_hours
+  seen: "{{ trigger.to_state.attributes }}"
+
+conditions:
+  - "{{ seen.event_type == 'detection' and 'package' in (seen.labels or []) }}"
+  - >-
+    {{ this.attributes.last_triggered is none
+       or now() - this.attributes.last_triggered > timedelta(hours=quiet_hours) }}
+
+actions:
+  - action: "{{ notify }}"
+    data:
+      title: "{{ seen.camera }}: package"
+      message: "{{ seen.summary }}"
+      data:
+        image: "{{ seen.image }}"

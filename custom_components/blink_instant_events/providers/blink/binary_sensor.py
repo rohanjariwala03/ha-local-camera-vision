@@ -39,7 +39,7 @@ async def async_setup_entry(
             BlinkBattery(coordinator, cam, "battery"),
             BlinkCameraConnected(coordinator, cam, "camera_connection"),
         ]
-        entities += detection_binary_sensors(detection_target(entry.entry_id, cam))
+        entities += detection_binary_sensors(hass, detection_target(entry.entry_id, cam))
     entities += [BlinkSyncConnected(coordinator, sync, "connection") for sync in coordinator.syncs().values()]
     async_add_entities(entities)
 

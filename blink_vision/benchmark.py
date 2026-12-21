@@ -41,11 +41,12 @@ def main() -> None:
     print(f"{platform.machine()} {platform.processor() or ''}, {os.cpu_count()} CPUs, OpenCV {cv2.__version__}")
     print(f"picture {image.shape[1]}x{image.shape[0]}, {runs} runs, OpenCV threads {threads}")
     found = server.faces(image)
-    print(f"faces found: {len(found)}, objects found: {len(server.objects(image))}")
+    print(f"faces: {len(found)}, objects: {len(server.objects(image))}, package: {server.package(image):.2f}")
     for label, call in (
         ("faces (YuNet + SFace)", lambda: server.faces(image)),
         ("objects (YOLOX-S 640)", lambda: server.objects(image)),
-        ("one frame, both", lambda: (server.faces(image), server.objects(image))),
+        ("package (CLIP, Pro)", lambda: server.package(image)),
+        ("one frame, all", lambda: (server.faces(image), server.objects(image), server.package(image))),
     ):
         times = timed(runs, call)
         print(f"{label:24} median {statistics.median(times):7.1f} ms   worst {max(times):7.1f} ms")

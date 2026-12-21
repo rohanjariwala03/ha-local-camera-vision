@@ -180,3 +180,36 @@ def test_not_this_person(api: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     assert api("DELETE", "/people/Rohan/not")[0] == 404  # never deletes Rohan
     server.load_people()  # kept on disk
     assert server.identify(CLOSE_TO_ROHAN)["match"] == "unknown"
+
+
+class FakeClip:
+    """Stands in for CLIP's image half: every picture comes out as `vector`."""
+
+    def __init__(self, vector: np.ndarray) -> None:
+        self.vector = vector
+        self.inputs: list[np.ndarray] = []
+
+    def run(self, _outputs: list[str], feed: dict[str, np.ndarray]) -> list[np.ndarray]:
+        self.inputs.append(feed["pixel_values"])
+        return [self.vector[np.newaxis] * 3]  # not unit length: package() must normalize
+
+
+def test_package(api: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Like a package prompt: "package" in the answer, only when asked; like the rest: left out."""
+    prompts = json.loads(server.PROMPTS.read_text())
+    vectors = np.array(prompts["vectors"], np.float32)
+    assert vectors.shape == (len(prompts["prompts"]), 512) and 0 < prompts["package"] < len(vectors)
+    monkeypatch.setattr(server, "prompt_vectors", vectors)
+    monkeypatch.setattr(server, "package_prompts", prompts["package"])
+    use_faces(monkeypatch)
+    jpeg = cv2.imencode(".jpg", photo()[:200])[1].tobytes()  # not square: padded, not cropped
+
+    clip = FakeClip(vectors[0])
+    monkeypatch.setattr(server, "clip", clip)
+    assert "package" not in api("POST", "/analyze", jpeg)[1] and not clip.inputs  # not asked: CLIP never runs
+    status, answer = api("POST", "/analyze?packages=1", jpeg)
+    assert status == 200 and answer["package"] > 0.9
+    assert clip.inputs[0].shape == (1, 3, 224, 224)
+
+    monkeypatch.setattr(server, "clip", FakeClip(vectors[-1]))
+    assert "package" not in api("POST", "/analyze?packages=1", jpeg)[1]

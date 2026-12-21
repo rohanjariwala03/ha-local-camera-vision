@@ -21,7 +21,7 @@ async def async_setup_entry(
 ) -> None:
     """A Home Assistant camera already has its motion sensor; an RTSP stream gets one, and a connection sensor."""
     data = entry.runtime_data
-    entities: list[Entity] = list(detection_binary_sensors(data.target))
+    entities: list[Entity] = list(detection_binary_sensors(hass, data.target))
     if data.reader is not None:
         entities += [LocalMotion(entry), StreamConnected(entry)]
     async_add_entities(entities)
