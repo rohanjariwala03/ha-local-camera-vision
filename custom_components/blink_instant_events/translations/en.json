@@ -301,11 +301,13 @@
       "camera": {
         "title": "Camera in Home Assistant",
         "data": {
+          "motion": "Motion sensor",
           "frames": "Pictures per detection",
           "cooldown": "Seconds between detections",
           "pro_key": "Pro license key"
         },
         "data_description": {
+          "motion": "When this turns on, a few pictures are analyzed.",
           "pro_key": "Optional. The key from your Local Camera Vision Pro receipt; one key covers every camera in this Home Assistant. Setups from before Pro existed keep every feature without one."
         }
       },

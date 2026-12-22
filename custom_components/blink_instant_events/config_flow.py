@@ -443,7 +443,7 @@ class RtspOptionsFlow(OptionsFlow):
 
 
 class CameraOptionsFlow(OptionsFlow):
-    """How many pictures an event gets, and how often."""
+    """The motion sensor, how many pictures an event gets, and how often."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Straight to the form."""
@@ -456,9 +456,10 @@ class CameraOptionsFlow(OptionsFlow):
             if not (error := await async_pro_options(self.hass, self.config_entry, user_input)):
                 return self.async_create_entry(data=user_input)
             errors["base"] = error
-        current = {CONF_FRAMES: 5, CONF_COOLDOWN: 30} | dict(self.config_entry.options)
+        current = {CONF_FRAMES: 5, CONF_COOLDOWN: 30} | {**self.config_entry.data, **self.config_entry.options}
         schema = vol.Schema(
             {
+                vol.Required(CONF_MOTION): EntitySelector(EntitySelectorConfig(domain="binary_sensor")),
                 vol.Required(CONF_FRAMES): _number(1, 10),
                 vol.Required(CONF_COOLDOWN): _number(0, 600, 1, "s"),
                 **_pro_key(current),

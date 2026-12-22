@@ -279,6 +279,25 @@ async def test_home_assistant_camera_without_blink(
     assert after["detection_id"] == answer["id"] != before
     assert hass.states.get("sensor.door_last_detection").attributes["detection_id"] == answer["id"]
 
+    # Issue #66: the motion sensor can be seen and changed afterwards (Configure).
+    result = await hass.config_entries.options.async_init(door.entry_id)
+    shown = {str(key): key.description["suggested_value"] for key in result["data_schema"].schema}
+    assert shown["motion"] == "binary_sensor.door_motion"
+    hass.states.async_set("binary_sensor.porch_motion", "off")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"motion": "binary_sensor.porch_motion", "frames": 1, "cooldown": 0}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    with patch(f"{PKG}.providers.camera.async_get_image", return_value=picture) as grab:
+        hass.states.async_set("binary_sensor.door_motion", "off")
+        hass.states.async_set("binary_sensor.door_motion", "on")
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert grab.call_count == 0
+        hass.states.async_set("binary_sensor.porch_motion", "on")
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert grab.call_count == 1
+
 
 def _jpeg() -> bytes:
     import io  # noqa: PLC0415
