@@ -73,7 +73,7 @@ async def test_key_in_options(hass: HomeAssistant, aioclient_mock: AiohttpClient
     async def submit(key: str) -> dict:
         flow = await hass.config_entries.options.async_init(entry.entry_id)
         return await hass.config_entries.options.async_configure(
-            flow["flow_id"], {"frames": 5, "cooldown": 30, CONF_PRO_KEY: key}
+            flow["flow_id"], {"motion": "binary_sensor.door_motion", "frames": 5, "cooldown": 30, CONF_PRO_KEY: key}
         )
 
     aioclient_mock.post(VERIFY_URL, exc=ClientError())
