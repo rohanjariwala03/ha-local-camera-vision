@@ -52,7 +52,7 @@ def digest(rows: list[dict[str, Any]], since: datetime, twelve_hour: bool = True
     packages = [row for row in package_arrivals(rows) if row["created_at"] >= start]
     people: dict[str, str] = {}  # name -> last seen
     for row in recent:
-        people.update(dict.fromkeys(row["people"], row["created_at"]))
+        people.update(dict.fromkeys([*row["people"], *row.get("vehicles", [])], row["created_at"]))
     visitors: dict[int, int] = {}  # recurring visitor number -> visits in the last 30 days
     strangers = 0  # unknown faces with no visitor number (without Pro, or no fingerprint)
     for row in recent:

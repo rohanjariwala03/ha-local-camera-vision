@@ -132,4 +132,25 @@ search:
           max: 1
           step: 0.01
 
+name_vehicle:
+  fields:
+    plate:
+      required: true
+      example: AB 123 CD
+      selector:
+        text:
+    name:
+      required: true
+      example: Alex's car
+      selector:
+        text:
+
+forget_vehicle:
+  fields:
+    plate:
+      required: true
+      example: AB 123 CD
+      selector:
+        text:
+
 forget_visitors:

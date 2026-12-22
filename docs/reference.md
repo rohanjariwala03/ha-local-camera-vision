@@ -54,6 +54,7 @@ On every camera:
 | `binary_sensor.<camera>_vehicle`, `binary_sensor.<camera>_pet` | Cars, trucks, buses, motorcycles, bicycles; cats and dogs. |
 | `binary_sensor.<camera>_package` | Pro. A package in the picture: being delivered or left at the door (see [Packages](#packages)). |
 | `binary_sensor.<camera>_package_waiting` | Pro. On from a package showing up until a later detection on that camera shows none; `since` says when it arrived. Cameras only look after motion, so a parcel taken with no detection afterwards keeps it on until the next one. |
+| `binary_sensor.<camera>_known_vehicle` | Pro. A vehicle you named (`name_vehicle`) was recognized by its number plate; the detection's `vehicles` lists which. See [Known vehicles](#known-vehicles). |
 | `sensor.<camera>_last_detection` | "Rohan and a vehicle", with `people`, `uncertain`, `unknown_faces`, `labels`, `identity`, `matches` (similarity per name), `confidence`, `known_only`, `visitors` (Pro: `number`, `seen` in the last 30 days, `first_seen`, for each stranger in it). |
 | `image.<camera>_last_detection` | The best frame of that detection, boxes drawn. With several faces to teach, they are numbered. |
 | `calendar.<camera>_visitors` | Pro. Who came when: every detection with a person, on Home Assistant's calendar (the last 7 days). |
@@ -97,6 +98,8 @@ valid 24 hours, for notifications.
 | `blink_instant_events.process_snapshot` | Analyze any camera's picture now and get the detection back (`response_variable`). |
 | `blink_instant_events.digest` | Pro. What the cameras saw in the last `hours` (24 by default, up to 7 days) as one `message` ("2 packages (10:14 am, 2:30 pm). Alex (last 5:42 pm). 3 unknown visitors, 1 seen before. 4 vehicles."), plus the counts behind it. A package that stays on the porch counts once, when it shows up. Times are 12-hour with US units, 24-hour otherwise. Use `response_variable`. |
 | `blink_instant_events.search` | Pro. Find detections from the last `hours` (up to 7 days) by describing them: `query: a delivery person with a box`. Returns up to `limit` `results` (5 by default), best first, each with its `summary`, `camera`, `created_at`, `score` and a signed `image` link. See [Search](#search). |
+| `blink_instant_events.name_vehicle` | Admins only, Pro. Teach a number plate (`plate`, spaces and dashes don't matter) and what to call it (`name`, e.g. `Alex's car`). See [Known vehicles](#known-vehicles). |
+| `blink_instant_events.forget_vehicle` | Admins only. Stop recognizing a plate. |
 | `blink_instant_events.show_on_tv` | Blink: play a camera's live view on a Cast TV for `duration` seconds. |
 
 Unknown faces are never learned by themselves. Several photos from different angles and lighting help.
@@ -248,6 +251,32 @@ response_variable: found
 - Only detections from after the update have a vector; the history is kept 7 days.
 - `min_score` (0.2 by default) is how alike picture and words must be. Raise it if you get pictures that don't
   fit; lower it if nothing comes back.
+
+## Known vehicles
+
+With [Pro](../README.md#free-and-pro) and Camera Vision 0.7, name your own vehicles by their plate:
+
+```yaml
+action: blink_instant_events.name_vehicle
+data:
+  plate: AB 123 CD
+  name: Alex's car
+```
+
+A detection then says "Alex's car" instead of "a vehicle", turns on `binary_sensor.<camera>_known_vehicle`, and
+the daily digest says when it was last seen. Camera Vision finds each vehicle's plate (YOLOv9-t from
+open-image-models) and reads it (a CCT model from fast-plate-ocr, trained on plates from 60+ countries), about
+45 ms a frame on an M-series Mac.
+
+- **Privacy.** Plates are only read once at least one vehicle is named, and only matches are kept: no other
+  plate is stored, logged or sent anywhere. Reading the plates of passing cars may still be regulated where
+  you live; point the camera at your own driveway.
+- **It needs a close look.** A plate has to be roughly a tenth of the picture's width or more, straight on and
+  lit; at night, headlights and infrared glare often make it unreadable. A parked car is only reported when
+  it arrives, like any vehicle.
+- One misread character is forgiven on plates of 5 or more characters, so two of your plates that differ by
+  one character are only told apart when read exactly.
+- `plate_score` and `plate_read` in the add-on options set how sure the detector and the reader must be.
 
 ## Raspberry Pi 5
 

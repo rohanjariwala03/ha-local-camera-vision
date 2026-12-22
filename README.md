@@ -93,7 +93,7 @@ Or import a ready-made one:
 - **Blink doorbell on the TV**. [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fdoorbell_on_tv.yaml)
 
 Street traffic setting it off? Give the camera a [detection zone](docs/reference.md#detection-zones). Each
-camera also gets a **Visitors** calendar (who came when; Pro) and `person`, `known_person`, `uncertain_identity`, `vehicle`, `pet` and (Pro) `package` and `package_waiting` sensors. Home
+camera also gets a **Visitors** calendar (who came when; Pro) and `person`, `known_person`, `uncertain_identity`, `vehicle`, `pet` and (Pro) `package`, `package_waiting` and `known_vehicle` sensors. Home
 Assistant may add the area to the name (`camera.cameras_outdoor`), so check your entity ids first. The
 [reference](docs/reference.md) lists every entity, action and option.
 
@@ -116,6 +116,7 @@ extras on top of smart detection.
 | | "Package still there" reminders and a `package_waiting` sensor |
 | | The daily digest: packages, people, unknown visitors and vehicles in one notification |
 | | Search detections in plain words: "a delivery person with a box", "a red car" |
+| | Known vehicles by number plate: "Alex's car", and a `known_vehicle` sensor |
 
 Already set up before Pro existed? You keep all of it, no key needed. One key covers every camera in
 your Home Assistant: paste it in any camera's **Configure** form, under **Pro license key**. It's checked

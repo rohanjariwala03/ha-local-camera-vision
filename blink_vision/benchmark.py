@@ -47,6 +47,7 @@ def main() -> None:
         ("objects (YOLOX-S 640)", lambda: server.objects(image)),
         ("package (CLIP, Pro)", lambda: server.package(image)),
         ("search query (CLIP text, Pro)", lambda: server.text_vector("a delivery person with a box")),
+        ("plates (per frame, Pro)", lambda: server.plates(image, server.objects(image))),
         ("one frame, all", lambda: (server.faces(image), server.objects(image), server.package(image))),
     ):
         times = timed(runs, call)

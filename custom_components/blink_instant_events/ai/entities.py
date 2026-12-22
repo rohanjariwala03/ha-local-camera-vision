@@ -45,8 +45,9 @@ KINDS: dict[str, Callable[[dict[str, Any]], bool]] = {
     "vehicle": lambda row: "vehicle" in row["labels"],
     "pet": lambda row: "pet" in row["labels"],
     "package": lambda row: "package" in row["labels"],
+    "known_vehicle": lambda row: bool(row.get("vehicles")),
 }
-PRO_KINDS = {"package"}
+PRO_KINDS = {"package", "known_vehicle"}
 PERSON_KINDS = {"person", "known_person", "unknown_person", "uncertain_person"}
 
 

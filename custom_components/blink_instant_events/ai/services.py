@@ -32,6 +32,7 @@ from ..pro import is_pro
 from ..providers.base import Source
 from .digest import digest
 from .pipeline import API, IMAGE_TTL, KEEP, detection_key, get_pipeline
+from .plates import normalize
 from .search import MIN_SCORE, rank, unpack
 from .views import MAX_PHOTO
 
@@ -69,6 +70,19 @@ ZONE = vol.Schema(
     }
 )
 SNAPSHOT = vol.Schema({vol.Required("camera"): cv.entity_domain("camera")})
+
+
+def _plate(value: Any) -> str:
+    plate = normalize(cv.string(value))
+    if not 2 <= len(plate) <= 10:
+        raise vol.Invalid("A plate has 2 to 10 letters and digits")
+    return plate
+
+
+VEHICLE = vol.Schema(
+    {vol.Required("plate"): _plate, vol.Required("name"): vol.All(cv.string, vol.Length(min=1, max=40))}
+)
+PLATE = vol.Schema({vol.Required("plate"): _plate})
 SEARCH = vol.Schema(
     {
         vol.Required("query"): vol.All(cv.string, vol.Length(min=1, max=200)),
@@ -258,6 +272,29 @@ def async_setup_services(hass: HomeAssistant) -> None:
         }
 
     hass.services.async_register(DOMAIN, "search", search, SEARCH, supports_response=SupportsResponse.ONLY)
+
+    async def name_vehicle(call: ServiceCall) -> ServiceResponse:
+        if not is_pro(hass):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="pro_vehicles", translation_placeholders={"url": PRO_URL}
+            )
+        pipeline = get_pipeline(hass)
+        await pipeline.async_load()
+        pipeline.vehicles.set(call.data["plate"], call.data["name"])
+        return {"vehicles": pipeline.vehicles.listing()}
+
+    async def forget_vehicle(call: ServiceCall) -> ServiceResponse:
+        pipeline = get_pipeline(hass)
+        await pipeline.async_load()
+        pipeline.vehicles.set(call.data["plate"], None)
+        return {"vehicles": pipeline.vehicles.listing()}
+
+    async_register_admin_service(
+        hass, DOMAIN, "name_vehicle", name_vehicle, VEHICLE, supports_response=SupportsResponse.OPTIONAL
+    )
+    async_register_admin_service(
+        hass, DOMAIN, "forget_vehicle", forget_vehicle, PLATE, supports_response=SupportsResponse.OPTIONAL
+    )
     async_register_admin_service(
         hass, DOMAIN, "forget_visitors", forget_visitors, vol.Schema({}), supports_response=SupportsResponse.OPTIONAL
     )

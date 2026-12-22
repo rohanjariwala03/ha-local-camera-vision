@@ -143,6 +143,9 @@
       },
       "package_waiting": {
         "name": "Package waiting"
+      },
+      "known_vehicle": {
+        "name": "Known vehicle"
       }
     },
     "button": {
@@ -472,6 +475,30 @@
           "description": "How alike the picture and the words must be (CLIP's cosine; matches are usually 0.25 or more). Lower finds more, and more that's wrong."
         }
       }
+    },
+    "name_vehicle": {
+      "name": "Name a vehicle",
+      "description": "Teach a number plate, so detections say “Alex's car” instead of “a vehicle”. Plates are only read once a vehicle is named, and only known ones are kept. Pro, with Camera Vision 0.7 or later.",
+      "fields": {
+        "plate": {
+          "name": "Plate",
+          "description": "As written on it; spaces and dashes don't matter."
+        },
+        "name": {
+          "name": "Name",
+          "description": "What detections call it, e.g. Alex's car."
+        }
+      }
+    },
+    "forget_vehicle": {
+      "name": "Forget a vehicle",
+      "description": "Stop recognizing a number plate.",
+      "fields": {
+        "plate": {
+          "name": "Plate",
+          "description": "The plate to forget."
+        }
+      }
     }
   },
   "issues": {
@@ -505,6 +532,9 @@
     },
     "pro_search": {
       "message": "Search is part of Pro ($10 once: {url})."
+    },
+    "pro_vehicles": {
+      "message": "Known vehicles are part of Pro ($10 once: {url})."
     }
   }
 }

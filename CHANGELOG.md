@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.0
+
+- **Known vehicles by number plate (Pro).** Name your vehicles with the new `name_vehicle` action (plate and
+  name, e.g. "Alex's car"); detections then say "Alex's car" instead of "a vehicle", the new
+  `binary_sensor.<camera>_known_vehicle` turns on, and the daily digest says when it was last seen. Needs
+  Camera Vision 0.7.0, which adds a plate detector and reader (13 MB together, about 45 ms a frame on an
+  M-series Mac). Plates are only read once a vehicle is named, and only matches are kept. `forget_vehicle`
+  removes one. See [Known vehicles](docs/reference.md#known-vehicles).
+
 ## 0.15.0
 
 - **Search detections in plain words (Pro).** The new `search` action finds detections from the last 7 days by

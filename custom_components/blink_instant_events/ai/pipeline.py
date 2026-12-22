@@ -36,6 +36,7 @@ from homeassistant.util import dt as dt_util, slugify
 from ..const import CONF_VISION_TOKEN, CONF_VISION_URL, DOMAIN, EVENT_DETECTION, SIGNAL_DETECTION, SIGNAL_EVENT
 from ..pro import is_pro
 from ..providers.base import CameraEvent, Source
+from .plates import Vehicles, matches
 from .search import mean_vector
 from .visitors import VISITOR_DAYS, Visitors
 
@@ -155,17 +156,21 @@ def visitor_faces(
     return faces
 
 
-def summarize(frames: list[dict[str, Any]], seen: int = 0) -> dict[str, Any]:
+def summarize(frames: list[dict[str, Any]], seen: int = 0, vehicles: list[str] | None = None) -> dict[str, Any]:
     """One answer for an event from its frames: who, who maybe, how many unknown faces, which kinds of things.
 
     `seen`: how often the one stranger in it was seen lately (recurring visitors), counting this time.
+    `vehicles`: the known vehicles (Pro) whose plates were read, said instead of "a vehicle".
     """
+    vehicles = vehicles or []
     people, maybe, unknown, matches = identities(frames)
     labels = {obj["group"] for frame in frames for obj in frame["objects"]}
     if any(obj["label"] in PETS for frame in frames for obj in frame["objects"]):
         labels.add("pet")
     if any("package" in frame for frame in frames):
         labels.add("package")
+    if vehicles:
+        labels |= {"vehicle", "known_vehicle"}
     if people or maybe or unknown:
         labels.add("person")
     parts = list(people) + [f"possibly {name}" for name in maybe]
@@ -179,10 +184,11 @@ def summarize(frames: list[dict[str, Any]], seen: int = 0) -> dict[str, Any]:
         )
     elif "person" in labels and not parts:
         parts.append("a person")
+    parts += vehicles
     parts += [
         f"an {label}" if label == "animal" else f"a {label}"
         for label in ("vehicle", "animal", "package")
-        if label in labels
+        if label in labels and not (label == "vehicle" and vehicles)
     ]
     text = f"{', '.join(parts[:-1])} and {parts[-1]}" if len(parts) > 1 else (parts[0] if parts else "nothing found")
     scores = [obj.get("score", 0.0) for frame in frames for obj in frame["objects"]]
@@ -198,6 +204,7 @@ def summarize(frames: list[dict[str, Any]], seen: int = 0) -> dict[str, Any]:
         "confidence": round(max(scores), 3) if scores else None,
         # Only people you know were seen: their faces, confirmed, and no face anyone else's.
         "known_only": bool(people) and not unknown and not maybe,
+        "vehicles": vehicles,
     }
 
 
@@ -402,6 +409,7 @@ class Pipeline:
         self.zones: dict[str, Zone] = {}  # camera ("<entry id>/<slug>") -> where detections count
         self._zones: Store[dict[str, list[list[float]]]] = Store(hass, 1, f"{DOMAIN}.zones")
         self.visitors = Visitors(hass)
+        self.vehicles = Vehicles(hass)
         # ponytail: one analysis at a time across all cameras; the add-on runs one model at a time anyway.
         self._lock = asyncio.Lock()
         self._loaded = False
@@ -423,6 +431,7 @@ class Pipeline:
             self.rows = {row["id"]: row for row in await self._store.async_load() or []}
             zones = await self._zones.async_load() or {}
             await self.visitors.async_load()
+            await self.vehicles.async_load()
             self.zones = {camera: [(x, y) for x, y in points] for camera, points in zones.items()}
 
     def set_zone(self, camera: str, zone: Zone | None) -> None:
@@ -522,8 +531,11 @@ class Pipeline:
             raise RuntimeError("no frames" if not jpegs else "Camera Vision is not reachable")
         await self.async_load()
         pro = is_pro(self.hass)
-        # Packages and search are Pro; without it CLIP never runs.
-        analyze = f"{self.url}/analyze?packages=1&embed=1" if pro else f"{self.url}/analyze"
+        # Packages, search and plates are Pro; without it CLIP never runs. Plates are only read once a vehicle
+        # is named, and only matches are kept.
+        analyze = f"{self.url}/analyze"
+        if pro:
+            analyze += "?packages=1&embed=1" + ("&plates=1" if self.vehicles.plates else "")
         async with self._lock:
             session = async_get_clientsession(self.hass)
             frames = []
@@ -542,6 +554,8 @@ class Pipeline:
             if drop_parked_vehicles:
                 drop_parked(frames, self.parked.get(camera, []))
             self.parked[camera] = seen
+            readings = [o["plate"]["text"] for frame in frames for o in frame["objects"] if o.get("plate")]
+            known_vehicles = matches(readings, self.vehicles.plates) if pro else []
             best = best_frame(frames)
             image = await self.hass.async_add_executor_job(annotate, jpegs[best], frames[best], zone)
             await self.hass.async_add_executor_job(self._save_image, key, image)
@@ -571,7 +585,7 @@ class Pipeline:
             "slug": source.slug,
             "created_at": created.isoformat(),
             "analyzed_at": dt_util.utcnow().isoformat(),
-            **summarize(frames, max((visitor["seen"] for visitor in described), default=0)),
+            **summarize(frames, max((visitor["seen"] for visitor in described), default=0), known_vehicles),
             "visitors": described,
             "visitor_faces": face_visitors,
             # Teaching from a detection and the doorbell sentence are Pro; 0 also hides the alerts' "This is…".
@@ -683,6 +697,7 @@ PUBLIC = (
     "visitors",
     "doorbell",
     "at_the_door",
+    "vehicles",
 )
 
 
