@@ -29,7 +29,7 @@ IMAGE_TIMEOUT = 10
 
 async def async_setup_entry(hass: HomeAssistant, entry: LocalConfigEntry) -> bool:
     """Follow the motion sensor."""
-    camera, motion = entry.data[CONF_CAMERA], entry.data[CONF_MOTION]
+    camera, motion = entry.data[CONF_CAMERA], {**entry.data, **entry.options}[CONF_MOTION]
 
     async def grab() -> bytes | None:
         try:

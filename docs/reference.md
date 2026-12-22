@@ -19,8 +19,10 @@ frames per detection, the cooldown between detections, and recording.
 Add it with Home Assistant's own **ONVIF** integration first: it discovers ONVIF cameras on your network,
 reads the device information and stream profiles, picks the RTSP address, and turns the camera's motion
 events into a binary sensor (where the camera supports ONVIF events; not all do). Then add **A camera
-already in Home Assistant** here, and pick that camera and its motion sensor. Generic Camera, Reolink,
-UniFi Protect and other camera integrations work the same way.
+already in Home Assistant** here, and pick that camera and its motion sensor. To see or change the motion
+sensor later: Settings › Devices & services › Local Camera Vision › the camera's entry › **Configure**.
+Detection only starts when that sensor turns `on` (check it in Developer tools › States). Generic
+Camera, Reolink, UniFi Protect and other camera integrations work the same way.
 
 If an ONVIF camera has no motion events, add its RTSP address as an **RTSP camera** instead: motion is
 then measured on the stream itself.

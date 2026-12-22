@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.1
+
+- A **Camera in Home Assistant** now shows its motion sensor under **Configure**, and you can pick a
+  different one there. Before, it was chosen once at setup and couldn't be seen or changed.
+  ([#66](https://github.com/rohanjariwala03/ha-local-camera-vision/issues/66))
+
 ## 0.12.0
 
 - **Package detection (Pro).** A detection that shows a package, whether it's being delivered or left at the
