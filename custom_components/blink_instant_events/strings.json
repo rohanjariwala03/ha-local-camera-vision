@@ -140,6 +140,9 @@
       },
       "stream_connected": {
         "name": "Stream"
+      },
+      "package_waiting": {
+        "name": "Package waiting"
       }
     },
     "button": {

@@ -24,6 +24,7 @@ from homeassistant.util import dt as dt_util
 
 from ..const import SIGNAL_DETECTION
 from ..pro import is_pro
+from .digest import waiting_since
 from .pipeline import PUBLIC, get_pipeline
 
 HOLD_SECONDS = 60
@@ -59,13 +60,17 @@ class Target:
     device_info: DeviceInfo
 
 
-def detection_binary_sensors(hass: HomeAssistant, target: Target) -> list[DetectionBinarySensor]:
-    """person, known_person, unknown_person, uncertain_person, vehicle, pet and (Pro) package for one camera.
+def detection_binary_sensors(hass: HomeAssistant, target: Target) -> list[BinarySensorEntity]:
+    """person, known_person, unknown_person, uncertain_person, vehicle, pet and (Pro) package and package
+    waiting for one camera.
 
     Gaining or losing Pro reloads every entry (pro.async_watch), which adds or drops the Pro ones.
     """
     pro = is_pro(hass)
-    return [DetectionBinarySensor(target, kind) for kind in KINDS if pro or kind not in PRO_KINDS]
+    sensors: list[BinarySensorEntity] = [
+        DetectionBinarySensor(target, kind) for kind in KINDS if pro or kind not in PRO_KINDS
+    ]
+    return [*sensors, PackageWaiting(target)] if pro else sensors
 
 
 class DetectionEntity(Entity):
@@ -155,6 +160,34 @@ class DetectionBinarySensor(DetectionEntity, BinarySensorEntity):
         if self._off:
             self._off()
             self._off = None
+
+
+class PackageWaiting(DetectionEntity, BinarySensorEntity):
+    """On from a package showing up until a later detection on this camera shows none (Pro).
+
+    ponytail: it only knows what detections saw, and cameras only look after motion; a parcel taken without
+    a detection afterwards keeps it on until the next one.
+    """
+
+    def __init__(self, target: Target) -> None:
+        """Initialize."""
+        super().__init__(target, "package_waiting")
+
+    @property
+    def _since(self) -> str | None:
+        entry_id, slug = self._target.entry_id, self._target.slug
+        rows = get_pipeline(self.hass).rows.values()
+        return waiting_since([row for row in rows if row["slug"] == slug and row.get("entry_id", entry_id) == entry_id])
+
+    @property
+    def is_on(self) -> bool:
+        """A package is still there, as far as the last detection could tell."""
+        return self._since is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Since when."""
+        return {"since": self._since}
 
 
 class LastDetectionSensor(DetectionEntity, SensorEntity):

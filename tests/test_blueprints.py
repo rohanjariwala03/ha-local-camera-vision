@@ -172,6 +172,29 @@ async def test_package_alert(hass: HomeAssistant, phone: str) -> None:
     assert len(notify) == 1
 
 
+@pytest.mark.parametrize(("camera", "reminded"), [("", 1), ("camera.porch", 0)])
+async def test_package_reminder(hass: HomeAssistant, phone: str, camera: str, reminded: int) -> None:
+    """After the wait, a reminder; with a camera, a fresh look first, and none if that shows the package gone."""
+    notify = async_mock_service(hass, "notify", "mobile_app_phone")
+    looked = []
+
+    async def process_snapshot(call: ServiceCall) -> None:
+        looked.append(call.data["camera"])
+        hass.states.async_set("binary_sensor.porch_package_waiting", "off", {"since": None})  # it was taken
+
+    hass.services.async_register("blink_instant_events", "process_snapshot", process_snapshot)
+    hass.states.async_set("binary_sensor.porch_package_waiting", "off", {"since": None})
+    inputs = {"waiting": "binary_sensor.porch_package_waiting", "phone": phone, "camera": camera}
+    await automation(hass, "package_reminder.yaml", inputs)
+    hass.states.async_set("binary_sensor.porch_package_waiting", "on", {"since": "2026-12-22T14:14:00-08:00"})
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(hours=2, seconds=1))
+    await hass.async_block_till_done()
+    assert looked == ([camera] if camera else [])
+    assert [(call.data["title"], call.data["message"]) for call in notify] == [
+        ("Camera: package still there", "Waiting since 2:14 PM.")
+    ] * reminded
+
+
 @pytest.mark.parametrize("expected_lingering_timers", [True])  # the time trigger waits for tomorrow
 async def test_daily_digest(hass: HomeAssistant, phone: str) -> None:
     """At the set time, the digest's message on the phone; a quiet day sends nothing."""

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.0
+
+- **Package still there (Pro).** A new `binary_sensor.<camera>_package_waiting` turns on when a package shows
+  up and stays on until a later detection on that camera shows none; its `since` says when it arrived. The new
+  **Package still there** blueprint reminds you after it has waited a while (2 h by default). For RTSP and
+  other Home Assistant cameras it can take a fresh look first and stay quiet if the package is gone.
+
 ## 0.13.0
 
 - **Daily digest (Pro).** The new `digest` action sums up what the cameras saw in the last hours in one

@@ -190,3 +190,18 @@ async def test_free_install(
     assert hass.states.get("binary_sensor.backyard_package").state == "off"
     digest = await hass.services.async_call(DOMAIN, "digest", {}, blocking=True, return_response=True)
     assert (digest["detections"], digest["unknown_visitors"]) == (1, 1)
+
+    # Package waiting: on from a package showing up until a detection without one.
+    waiting = "binary_sensor.backyard_package_waiting"
+    assert hass.states.get(waiting).state == "off"
+    source = config_entry.runtime_data.vision.source(mock_blink.cameras["Backyard"])
+    for key, answer in (("b", STRANGER | {"package": 0.9}), ("c", STRANGER | {"package": 0.8}), ("d", STRANGER)):
+        aioclient_mock.clear_requests()
+        aioclient_mock.post(f"{VISION}/analyze", json=answer)
+        when = dt_util.utcnow()
+        await config_entry.runtime_data.vision.pipeline.async_analyze(source, key * 24, [picture.getvalue()], when)
+        await hass.async_block_till_done()
+        if key == "b":
+            arrived = when.isoformat()
+        state = hass.states.get(waiting)
+        assert (state.state, state.attributes["since"]) == (("off", None) if key == "d" else ("on", arrived))

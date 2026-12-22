@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from custom_components.blink_instant_events.ai.digest import digest, package_arrivals
+from custom_components.blink_instant_events.ai.digest import digest, package_arrivals, waiting_since
 from homeassistant.util import dt as dt_util
 
 NOW = datetime(2026, 12, 22, 21, 0, tzinfo=dt_util.UTC)
@@ -50,3 +50,12 @@ def test_digest() -> None:
     assert digest(rows, NOW - timedelta(hours=24), twelve_hour=False)["message"].startswith("2 packages (14:20,")
     assert (answer["detections"], answer["vehicles"], answer["seen_before"]) == (11, 1, 1)
     assert digest(rows, NOW)["message"] == "Nothing seen."
+
+
+def test_waiting_since() -> None:
+    """From the first sighting of a package until a detection without one."""
+    rows = [row(300, labels=("package",)), row(200, labels=("package", "person")), row(100, labels=("package",))]
+    assert waiting_since(rows) == rows[0]["created_at"]
+    assert waiting_since([*rows, row(50, labels=("person",))]) is None
+    assert waiting_since([*rows, row(50), row(40, labels=("package",))]) == row(40)["created_at"]
+    assert waiting_since([]) is None

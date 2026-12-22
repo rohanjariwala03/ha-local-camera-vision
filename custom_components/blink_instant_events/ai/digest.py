@@ -26,6 +26,14 @@ def package_arrivals(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return arrivals
 
 
+def waiting_since(rows: list[dict[str, Any]]) -> str | None:
+    """When the package one camera's newest detections show arrived; None once a detection shows none."""
+    since = None
+    for row in sorted(rows, key=lambda row: row["created_at"]):
+        since = (since or row["created_at"]) if "package" in row["labels"] else None
+    return since
+
+
 def _clock(when: str, twelve_hour: bool) -> str:
     local = dt_util.as_local(datetime.fromisoformat(when))
     if not twelve_hour:
