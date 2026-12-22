@@ -214,6 +214,14 @@ def test_package(api: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(server, "clip", FakeClip(vectors[-1]))
     assert "package" not in api("POST", "/analyze?packages=1", jpeg)[1]
 
+    # A zone: CLIP sees only its part of the picture (cropped to its box, black outside it).
+    image = np.full((100, 200, 3), 255, np.uint8)
+    part = server.inside_zone(image, [(0.5, 0.5), (1, 0.5), (1, 1)])
+    assert part.shape[:2] == (50, 100) and part[49, 0].sum() == 0 and part[49, 99].sum() == 255 * 3
+    assert api("POST", "/analyze?packages=1&zone=0.5,0.5,1,0.5,1,1", jpeg)[0] == 200
+    for bad in ("0,0,1,1", "0,0,1,1,2,2", "a,b,c,d,e,f"):
+        assert api("POST", f"/analyze?packages=1&zone={bad}", jpeg)[0] == 422
+
 
 class FakeText:
     """Stands in for CLIP's text half and its tokenizer: every sentence comes out as `vector`."""

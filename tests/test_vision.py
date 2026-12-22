@@ -581,6 +581,8 @@ async def test_zone_and_wrong_person(
     assert vision.pipeline.zones == {f"{config_entry.entry_id}/backyard": [(0, 0.4), (1, 0.4), (1, 1), (0, 1)]}
     row = await vision.pipeline.async_analyze(source, "b" * 24, [picture.getvalue()], dt_util.utcnow())
     assert row["summary"] == "Rohan"  # the car in the street is gone
+    analyze = next(call for call in reversed(aioclient_mock.mock_calls) if call[1].path == "/analyze")
+    assert analyze[1].query["zone"] == "0.0000,0.4000,1.0000,0.4000,1.0000,1.0000,0.0000,1.0000"  # CLIP: inside only
 
     answer = await hass.services.async_call(
         "blink_instant_events",

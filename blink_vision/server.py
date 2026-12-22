@@ -4,6 +4,8 @@ POST /analyze           JPEG body -> {"objects": [...], "faces": [...]}; unknown
                         ?packages=1 adds "package" (CLIP's likelihood) when a package is in the picture;
                         ?embed=1 adds "clip": the picture's CLIP vector (512 float16, little-endian, base64)
                         ?plates=1 reads number plates: a vehicle gets "plate": {"text", "score"} when one is clear
+                        ?zone=x1,y1,x2,y2,... (fractions of the frame, 3+ points): CLIP (package, embed) looks
+                        only inside this polygon, so a box that is always in the yard is no package
 POST /text              {"text": "a red car"} -> {"clip": ...}: the sentence's CLIP vector, to search pictures by
 GET  /people            -> {"people": [{"name", "photos"}]}
 POST /people/<name>     JPEG body: learn this face (the largest one in the photo); ?force=1 past a look-alike
@@ -290,6 +292,28 @@ def clip_vector(image: np.ndarray) -> np.ndarray:
     return vector / np.linalg.norm(vector)
 
 
+def inside_zone(image: np.ndarray, zone: list[tuple[float, float]]) -> np.ndarray:
+    """The zone's part of the picture: cropped to its bounding box, black outside the polygon."""
+    height, width = image.shape[:2]
+    points = np.array([(x * width, y * height) for x, y in zone], np.int32)
+    mask = np.zeros((height, width), np.uint8)
+    cv2.fillPoly(mask, [points], 255)
+    x, y, w, h = cv2.boundingRect(points)
+    crop = cv2.bitwise_and(image, image, mask=mask)[y : y + h, x : x + w]
+    return crop if crop.size and mask.any() else image
+
+
+def parse_zone(text: str) -> list[tuple[float, float]]:
+    """The zone "x1,y1,x2,y2,..." as points; Refused unless 3+ points, all within the frame."""
+    try:
+        numbers = [float(v) for v in text.split(",")]
+    except ValueError:
+        numbers = []
+    if len(numbers) < 6 or len(numbers) % 2 or not all(0 <= v <= 1 for v in numbers):
+        raise Refused(422, "zone is x1,y1,x2,y2,x3,y3,... with 3+ points, each 0-1")
+    return list(zip(numbers[::2], numbers[1::2], strict=True))
+
+
 def package_odds(vector: np.ndarray) -> float:
     """CLIP's likelihood that the picture shows a package: softmax over the prompts, the package ones summed."""
     logits = CLIP_SCALE * prompt_vectors @ vector
@@ -403,10 +427,16 @@ def identify(feature: np.ndarray) -> dict[str, Any]:
     return match | {"similarity": round(similarity, 3)}
 
 
-def analyze(image: np.ndarray, packages: bool = False, embed: bool = False, read_plates: bool = False) -> dict:
+def analyze(
+    image: np.ndarray,
+    packages: bool = False,
+    embed: bool = False,
+    read_plates: bool = False,
+    zone: list[tuple[float, float]] | None = None,
+) -> dict:
     with lock:
         found_faces, found_objects = faces(image), objects(image)
-        vector = clip_vector(image) if packages or embed else None
+        vector = clip_vector(inside_zone(image, zone) if zone else image) if packages or embed else None
         if read_plates and plate_reader is not None:
             plates(image, found_objects)
     likelihood = package_odds(vector) if packages and vector is not None else 0.0
@@ -557,7 +587,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/analyze":
                 query = parse_qs(urlsplit(self.path).query)
                 packages, embed = query.get("packages") == ["1"], query.get("embed") == ["1"]
-                self._send(200, analyze(decode(self._body()), packages, embed, query.get("plates") == ["1"]))
+                zone = parse_zone(query["zone"][0]) if "zone" in query else None
+                image = decode(self._body())
+                self._send(200, analyze(image, packages, embed, query.get("plates") == ["1"], zone))
             elif path == "/text":
                 try:
                     text = json.loads(self._body()).get("text")

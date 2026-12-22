@@ -75,7 +75,7 @@ def digest(rows: list[dict[str, Any]], since: datetime, twelve_hour: bool = True
         parts.append(_plural(vehicles, "vehicle"))
     return {
         "message": ". ".join(parts) + "." if parts else "Nothing seen.",
-        "detections": len(recent),
+        "detections": sum(1 for row in recent if row["labels"]),  # "Nothing found" isn't one
         "packages": [{"camera": row["camera"], "at": row["created_at"], "id": row["id"]} for row in packages],
         "people": [{"name": name, "last_seen": when} for name, when in people.items()],
         "unknown_visitors": unknown,

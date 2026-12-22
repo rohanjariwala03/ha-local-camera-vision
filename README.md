@@ -150,9 +150,10 @@ Worth knowing before you rely on it:
 - **Few real cameras tested so far.** RTSP has been tested against a synthetic stream, not yet against
   real camera brands. Raspberry Pi 5 speed hasn't been measured yet. Please open an issue with
   what works and what doesn't.
-- **Package detection looks at the whole frame.** A small parcel far from a wide-angle camera can be
-  missed; it works best on a doorbell. It reports a package arriving, not being picked up
-  ([details](docs/reference.md#packages)).
+- **Package detection looks at the whole frame** (or the camera's zone). A small parcel far from a
+  wide-angle camera can be missed, and something box-shaped that is always there (a utility box, a bin)
+  can look like a package: give that camera a zone that leaves it out. It works best on a doorbell. It
+  reports a package arriving, not being picked up ([details](docs/reference.md#packages)).
 - **No accelerators.** Coral and Hailo aren't supported yet. Everything runs on the CPU.
 - **ONVIF is only as good as the camera.** Motion comes from Home Assistant's ONVIF integration, and not
   every camera sends ONVIF motion events. If yours doesn't, add it as an RTSP camera instead.
