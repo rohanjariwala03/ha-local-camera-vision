@@ -4,7 +4,7 @@
 
 Camera alerts for Home Assistant that know who's at the door. When someone walks up, you get a
 notification with the picture saying whether it's someone you know, someone it doesn't recognize,
-a car or the cat. The looking happens on your own hardware, not in someone else's cloud.
+a car, the cat or a package. The looking happens on your own hardware, not in someone else's cloud.
 
 It works with two kinds of cameras:
 
@@ -44,7 +44,8 @@ You need Home Assistant 2026.10 or newer.
    - **RTSP camera** if you have its stream address, like `rtsp://192.168.1.20:554/stream2`. Use the
      sub-stream if the camera has one: it's plenty for detection and much lighter on a Raspberry Pi.
    - **A camera already in Home Assistant** for ONVIF cameras (add them with Home Assistant's ONVIF
-     integration first), Reolink, UniFi Protect or Generic Camera. You pick the camera and its motion sensor.
+     integration first), Reolink, UniFi Protect or Generic Camera. You pick the camera and its motion
+     sensor (the camera's own `binary_sensor`); you can change it later under the camera's **Configure**.
    - **Blink account** with your Blink email, password and the PIN Blink sends. For instant alerts,
      open **Configure → Sign in for instant events** afterwards.
 
@@ -143,8 +144,10 @@ Worth knowing before you rely on it:
 - **Few real cameras tested so far.** RTSP has been tested against a synthetic stream, not yet against
   real camera brands. Raspberry Pi 5 speed hasn't been measured yet. Please open an issue with
   what works and what doesn't.
-- **No packages, no accelerators.** The detection model has no "package" class, and Coral and Hailo
-  aren't supported yet. Everything runs on the CPU.
+- **Package detection looks at the whole frame.** A small parcel far from a wide-angle camera can be
+  missed; it works best on a doorbell. It reports a package arriving, not being picked up
+  ([details](docs/reference.md#packages)).
+- **No accelerators.** Coral and Hailo aren't supported yet. Everything runs on the CPU.
 - **ONVIF is only as good as the camera.** Motion comes from Home Assistant's ONVIF integration, and not
   every camera sends ONVIF motion events. If yours doesn't, add it as an RTSP camera instead.
 - **Recordings are RTSP only and have no audio.** Many cameras send audio MP4 can't hold.
