@@ -34,9 +34,8 @@ from .digest import digest
 from .pipeline import API, IMAGE_TTL, KEEP, detection_key, get_pipeline
 from .plates import normalize
 from .search import MIN_SCORE, rank, unpack
-from .views import MAX_PHOTO
+from .views import MAX_PHOTO, needs_pro_to_add
 
-FREE_PEOPLE = 2  # known people without Pro; more photos of them are always fine
 DETECTION = vol.Match(r"^[0-9a-f]{24}$")  # detection ids are 24 hex characters; nothing else may reach a file path
 PHOTO = vol.Schema(
     {
@@ -167,8 +166,11 @@ def async_setup_services(hass: HomeAssistant) -> None:
             pro = {"translation_domain": DOMAIN, "translation_placeholders": {"url": PRO_URL}}
             if "detection" in call.data:
                 raise ServiceValidationError(translation_key="pro_teach", **pro)
-            known = {person["name"].casefold() for person in (await _vision(hass, "GET", "/people"))["people"]}
-            if call.data["name"].casefold() not in known and len(known) >= FREE_PEOPLE:
+            try:
+                over = await needs_pro_to_add(hass, call.data["name"])
+            except (ClientError, TimeoutError) as err:
+                raise HomeAssistantError(f"Camera Vision did not answer: {type(err).__name__}") from err
+            if over:
                 raise ServiceValidationError(translation_key="pro_people", **pro)
         photo = await _picture(hass, call.data)
         force = "?force=1" if call.data["force"] else ""

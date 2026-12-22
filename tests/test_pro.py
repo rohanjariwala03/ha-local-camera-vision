@@ -134,6 +134,7 @@ async def test_free_install(
     mock_account: MagicMock,
     mock_blink: MagicMock,
     aioclient_mock: AiohttpClientMocker,
+    hass_client,
 ) -> None:
     """Free: 2 known people, no teaching from a detection, no doorbell sentence, no visitors calendar, no packages.
 
@@ -169,6 +170,9 @@ async def test_free_install(
     with pytest.raises(ServiceValidationError) as err:
         await enroll(name="Alex", file="/media/alex.jpg")
     assert err.value.translation_key == "pro_people"
+    client = await hass_client()  # the app's API too: a third person needs Pro, another photo of one doesn't
+    assert (await client.post("/api/blink_instant_events/people/Alex", data=b"\xff\xd8jpeg")).status == 402
+    assert (await client.post("/api/blink_instant_events/people/rohan", data=b"\xff\xd8jpeg")).status == 200
     with pytest.raises(ServiceValidationError) as err:
         await hass.services.async_call(DOMAIN, "digest", {}, blocking=True, return_response=True)
     assert err.value.translation_key == "pro_digest"
