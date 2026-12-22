@@ -41,6 +41,7 @@ def test_digest() -> None:
         # two strangers, one with no fingerprint
         row(80, slug="door", labels=("person",), unknown_faces=2, visitors=[{"number": 8, "seen": 1}]),
         row(70, slug="drive", labels=("vehicle",)),
+        row(50, slug="drive"),  # "Nothing found": no detection
     ]
     assert [r["id"] for r in package_arrivals(rows)] == ["porch2000", "porch400", "drive200"]
     answer = digest(rows, NOW - timedelta(hours=24))

@@ -531,23 +531,27 @@ class Pipeline:
             raise RuntimeError("no frames" if not jpegs else "Camera Vision is not reachable")
         await self.async_load()
         pro = is_pro(self.hass)
+        camera = f"{source.entry_id}/{source.slug}"
+        zone = self.zones.get(camera)
         # Packages, search and plates are Pro; without it CLIP never runs. Plates are only read once a vehicle
-        # is named, and only matches are kept.
-        analyze = f"{self.url}/analyze"
+        # is named, and only matches are kept. CLIP looks only inside the zone: a box always in the yard is no package.
+        query = {}
         if pro:
-            analyze += "?packages=1&embed=1" + ("&plates=1" if self.vehicles.plates else "")
+            query = {"packages": "1", "embed": "1"} | ({"plates": "1"} if self.vehicles.plates else {})
+            if zone:
+                query["zone"] = ",".join(f"{v:.4f}" for point in zone for v in point)
         async with self._lock:
             session = async_get_clientsession(self.hass)
             frames = []
             for jpeg in jpegs:
-                async with session.post(analyze, data=jpeg, headers=self._headers(), timeout=TIMEOUT) as resp:
+                async with session.post(
+                    f"{self.url}/analyze", params=query, data=jpeg, headers=self._headers(), timeout=TIMEOUT
+                ) as resp:
                     if resp.status == 401:
                         raise RuntimeError("Camera Vision refused the token; set it up again")
                     resp.raise_for_status()
                     frames.append(await resp.json())
             vectors = [frame.pop("clip") for frame in frames if "clip" in frame]
-            camera = f"{source.entry_id}/{source.slug}"
-            zone = self.zones.get(camera)
             if zone:
                 keep_in_zone(frames, zone)
             seen = vehicle_boxes(frames)

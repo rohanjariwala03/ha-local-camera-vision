@@ -2,7 +2,7 @@
 
 ## 0.13.0
 
-Four new Pro features. Search and known vehicles need Camera Vision 0.6.0, which adds CLIP's text half (4-bit,
+Four new Pro features. Search and known vehicles need Camera Vision 0.6.0 (0.6.1 for zones, below), which adds CLIP's text half (4-bit,
 72 MB) and a number plate detector and reader (13 MB together).
 
 - **Daily digest.** The new `digest` action sums up what the cameras saw in the last hours in one message:
@@ -22,6 +22,14 @@ Four new Pro features. Search and known vehicles need Camera Vision 0.6.0, which
   `binary_sensor.<camera>_known_vehicle` turns on, and the digest says when it was last seen. Plates are
   only read once a vehicle is named, and only matches are kept; `forget_vehicle` removes one. About 45 ms a
   frame with a vehicle. See [Known vehicles](docs/reference.md#known-vehicles).
+
+Also:
+
+- **Package detection and search respect the camera's zone** (Camera Vision 0.6.1). CLIP looked at the
+  whole frame, so a utility box always in the yard was "a package" on every detection, and would have kept
+  **Package waiting** on. With a zone that leaves it out, CLIP only sees the inside of the zone.
+- The digest's `detections` no longer counts "Nothing found", so the Daily digest blueprint really skips
+  quiet days.
 
 ## 0.12.1
 

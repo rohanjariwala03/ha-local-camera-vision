@@ -187,6 +187,7 @@ busy module makes the Blink app say "system busy". Under 2 GB free it stops copy
 By default the whole picture counts. To ignore the street or a neighbour's drive, give a camera a zone: a
 polygon with at least 3 corners, each `[x, y]` in percent of the picture from its top left. People,
 vehicles and animals count where they stand (the bottom middle of their box), faces by their middle.
+With [Pro](../README.md#free-and-pro) and Camera Vision 0.6.1, package detection and search look only inside the zone.
 
 ```yaml
 action: blink_instant_events.set_zone
@@ -197,8 +198,7 @@ data:
 
 The zone is outlined in cyan on every detection picture after that, so check `image.<camera>_last_detection`
 and adjust. Run it without `zone` to go back to the whole picture. Zones don't change when Blink records or
-alerts; they only change what the detection reports. Asking for a picture by hand (`process_snapshot`)
-ignores them.
+alerts; they only change what the detection reports, `process_snapshot` included.
 
 ## Smart detection on Blink cameras
 
@@ -226,7 +226,10 @@ likelihood that a package sentence fits best. A detection with a package gets th
 package" in its summary, and turns on `binary_sensor.<camera>_package`. Needs Camera Vision 0.5.0.
 
 - It looks at the whole frame, so a small parcel far from a wide-angle camera can be missed; it works best on
-  a doorbell or a camera that sees the doorstep close up. A detection zone doesn't apply to it.
+  a doorbell or a camera that sees the doorstep close up.
+- Something box-shaped that is always in view (a utility box, a bin, a planter) can look like a package on
+  every detection, and keep **Package waiting** on. Give that camera a [zone](#detection-zones) that leaves it
+  out: with Camera Vision 0.6.1, CLIP looks only inside the zone.
 - It only looks after motion, like the rest of smart detection: a package is reported when it arrives (or
   whenever someone walks past it), not when it is picked up.
 - Too many packages that aren't there? Raise `package_score` (0.5 by default) in the add-on options; missed
