@@ -104,4 +104,32 @@ digest:
           max: 168
           unit_of_measurement: h
 
+search:
+  fields:
+    query:
+      required: true
+      example: a delivery person with a box
+      selector:
+        text:
+    hours:
+      default: 168
+      selector:
+        number:
+          min: 1
+          max: 168
+          unit_of_measurement: h
+    limit:
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 20
+    min_score:
+      default: 0.2
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.01
+
 forget_visitors:

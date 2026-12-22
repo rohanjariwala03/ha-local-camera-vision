@@ -13,6 +13,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
+from custom_components.blink_instant_events.ai.search import pack
 from custom_components.blink_instant_events.const import (
     CONF_PRO,
     CONF_PRO_KEY,
@@ -170,6 +171,9 @@ async def test_free_install(
     with pytest.raises(ServiceValidationError) as err:
         await hass.services.async_call(DOMAIN, "digest", {}, blocking=True, return_response=True)
     assert err.value.translation_key == "pro_digest"
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(DOMAIN, "search", {"query": "a car"}, blocking=True, return_response=True)
+    assert err.value.translation_key == "pro_search"
     hass.states.async_set("camera.porch", "idle")
     with patch(
         "custom_components.blink_instant_events.ai.services.async_get_image",
@@ -205,3 +209,18 @@ async def test_free_install(
             arrived = when.isoformat()
         state = hass.states.get(waiting)
         assert (state.state, state.attributes["since"]) == (("off", None) if key == "d" else ("on", arrived))
+
+    # Search: each detection keeps one CLIP vector (not in its event), and words find it.
+    aioclient_mock.clear_requests()
+    car = pack([1.0, *[0.0] * 511])
+    aioclient_mock.post(f"{VISION}/analyze", json=STRANGER | {"clip": car})
+    aioclient_mock.post(f"{VISION}/text", json={"clip": car})
+    await config_entry.runtime_data.vision.pipeline.async_analyze(source, "e" * 24, [picture.getvalue()], when)
+    await hass.async_block_till_done()
+    assert "clip" not in hass.states.get("event.backyard_blink_event").attributes
+    found = await hass.services.async_call(
+        DOMAIN, "search", {"query": "a red car"}, blocking=True, return_response=True
+    )
+    assert [(result["id"], result["score"]) for result in found["results"]] == [("e" * 24, 1.0)]
+    assert found["results"][0]["image"].startswith(f"/api/blink_instant_events/detections/{'e' * 24}.jpg?authSig=")
+    assert aioclient_mock.mock_calls[-1][2] == b'{"text": "a red car"}'

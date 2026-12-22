@@ -36,6 +36,7 @@ from homeassistant.util import dt as dt_util, slugify
 from ..const import CONF_VISION_TOKEN, CONF_VISION_URL, DOMAIN, EVENT_DETECTION, SIGNAL_DETECTION, SIGNAL_EVENT
 from ..pro import is_pro
 from ..providers.base import CameraEvent, Source
+from .search import mean_vector
 from .visitors import VISITOR_DAYS, Visitors
 
 _LOGGER = logging.getLogger(__name__)
@@ -521,7 +522,8 @@ class Pipeline:
             raise RuntimeError("no frames" if not jpegs else "Camera Vision is not reachable")
         await self.async_load()
         pro = is_pro(self.hass)
-        analyze = f"{self.url}/analyze?packages=1" if pro else f"{self.url}/analyze"  # packages are Pro
+        # Packages and search are Pro; without it CLIP never runs.
+        analyze = f"{self.url}/analyze?packages=1&embed=1" if pro else f"{self.url}/analyze"
         async with self._lock:
             session = async_get_clientsession(self.hass)
             frames = []
@@ -531,6 +533,7 @@ class Pipeline:
                         raise RuntimeError("Camera Vision refused the token; set it up again")
                     resp.raise_for_status()
                     frames.append(await resp.json())
+            vectors = [frame.pop("clip") for frame in frames if "clip" in frame]
             camera = f"{source.entry_id}/{source.slug}"
             zone = self.zones.get(camera)
             if zone:
@@ -574,6 +577,7 @@ class Pipeline:
             # Teaching from a detection and the doorbell sentence are Pro; 0 also hides the alerts' "This is…".
             "faces_to_teach": len(faces) if pro else 0,
             "doorbell": doorbell,
+            "clip": mean_vector(vectors),  # for search (Pro); not in events or attributes
         }
         if empty and not row["labels"]:
             row["summary"] = empty

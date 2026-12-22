@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.0
+
+- **Search detections in plain words (Pro).** The new `search` action finds detections from the last 7 days by
+  description, such as "a delivery person with a box" or "a red car", best first, with a link to each
+  picture. Needs Camera Vision 0.6.0, which adds CLIP's text half (4-bit, 72 MB; about 11 ms a search on an
+  M-series Mac). Each detection keeps one CLIP vector (about 1.4 KB, no picture); detections from before the
+  update can't be searched. See [Search](docs/reference.md#search).
+
 ## 0.14.0
 
 - **Package still there (Pro).** A new `binary_sensor.<camera>_package_waiting` turns on when a package shows

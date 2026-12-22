@@ -115,6 +115,7 @@ extras on top of smart detection.
 | | Package detection: "A person and a package", a `package` sensor and the Package alert blueprint |
 | | "Package still there" reminders and a `package_waiting` sensor |
 | | The daily digest: packages, people, unknown visitors and vehicles in one notification |
+| | Search detections in plain words: "a delivery person with a box", "a red car" |
 
 Already set up before Pro existed? You keep all of it, no key needed. One key covers every camera in
 your Home Assistant: paste it in any camera's **Configure** form, under **Pro license key**. It's checked

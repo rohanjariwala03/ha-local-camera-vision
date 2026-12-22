@@ -96,6 +96,7 @@ valid 24 hours, for notifications.
 | `blink_instant_events.delete_face` | Admins only. Forget every photo of a person. |
 | `blink_instant_events.process_snapshot` | Analyze any camera's picture now and get the detection back (`response_variable`). |
 | `blink_instant_events.digest` | Pro. What the cameras saw in the last `hours` (24 by default, up to 7 days) as one `message` ("2 packages (10:14 am, 2:30 pm). Alex (last 5:42 pm). 3 unknown visitors, 1 seen before. 4 vehicles."), plus the counts behind it. A package that stays on the porch counts once, when it shows up. Times are 12-hour with US units, 24-hour otherwise. Use `response_variable`. |
+| `blink_instant_events.search` | Pro. Find detections from the last `hours` (up to 7 days) by describing them: `query: a delivery person with a box`. Returns up to `limit` `results` (5 by default), best first, each with its `summary`, `camera`, `created_at`, `score` and a signed `image` link. See [Search](#search). |
 | `blink_instant_events.show_on_tv` | Blink: play a camera's live view on a Cast TV for `duration` seconds. |
 
 Unknown faces are never learned by themselves. Several photos from different angles and lighting help.
@@ -227,6 +228,26 @@ package" in its summary, and turns on `binary_sensor.<camera>_package`. Needs Ca
   whenever someone walks past it), not when it is picked up.
 - Too many packages that aren't there? Raise `package_score` (0.5 by default) in the add-on options; missed
   ones, lower it. Without Pro the add-on never runs CLIP.
+
+## Search
+
+With [Pro](../README.md#free-and-pro) and Camera Vision 0.6, each detection also keeps one CLIP vector: what
+the picture is like, as 512 numbers (about 1.4 KB, no picture). The `search` action turns your words into a
+vector with CLIP's text half (4-bit, 72 MB, about 11 ms a search on an M-series Mac) and returns the detections
+most like them.
+
+```yaml
+action: blink_instant_events.search
+data:
+  query: a delivery person with a box
+response_variable: found
+```
+
+- It describes whole pictures, so "a red car" finds a red car that filled the frame more readily than one far
+  away. Names don't work ("Alex"): use `known_person` or the Visitors calendar for that.
+- Only detections from after the update have a vector; the history is kept 7 days.
+- `min_score` (0.2 by default) is how alike picture and words must be. Raise it if you get pictures that don't
+  fit; lower it if nothing comes back.
 
 ## Raspberry Pi 5
 

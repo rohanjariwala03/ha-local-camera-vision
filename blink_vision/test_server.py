@@ -213,3 +213,49 @@ def test_package(api: Any, monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(server, "clip", FakeClip(vectors[-1]))
     assert "package" not in api("POST", "/analyze?packages=1", jpeg)[1]
+
+
+class FakeText:
+    """Stands in for CLIP's text half and its tokenizer: every sentence comes out as `vector`."""
+
+    def __init__(self, vector: np.ndarray) -> None:
+        self.vector = vector
+        self.texts: list[str] = []
+
+    def encode(self, text: str) -> Any:
+        self.texts.append(text)
+        return type("Encoding", (), {"ids": list(range(len(text.split())))})()
+
+    def run(self, _outputs: list[str], feed: dict[str, np.ndarray]) -> list[np.ndarray]:
+        assert feed["input_ids"].dtype == np.int64
+        return [self.vector[np.newaxis] * 2]
+
+
+def unpack(packed: str) -> np.ndarray:
+    import base64  # noqa: PLC0415
+
+    return np.frombuffer(base64.b64decode(packed), "<f2").astype(np.float32)
+
+
+def test_search_vectors(api: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """?embed=1 gives the picture's CLIP vector; /text gives a sentence's; both unit length, float16."""
+    picture = np.random.default_rng(2).standard_normal(512).astype(np.float32)
+    sentence = np.random.default_rng(3).standard_normal(512).astype(np.float32)
+    monkeypatch.setattr(server, "clip", FakeClip(picture))
+    use_faces(monkeypatch)
+    jpeg = cv2.imencode(".jpg", photo())[1].tobytes()
+    assert "clip" not in api("POST", "/analyze", jpeg)[1]
+    status, answer = api("POST", "/analyze?embed=1", jpeg)
+    assert status == 200 and "package" not in answer
+    assert np.allclose(unpack(answer["clip"]), picture / np.linalg.norm(picture), atol=1e-3)
+
+    assert api("POST", "/text", json.dumps({"text": "a red car"}).encode())[0] == 503  # no text model yet
+    text = FakeText(sentence)
+    monkeypatch.setattr(server, "clip_text", text)
+    monkeypatch.setattr(server, "tokenizer", text)
+    status, answer = api("POST", "/text", json.dumps({"text": " a red car "}).encode())
+    assert status == 200 and text.texts == ["a photo of a red car"]
+    assert np.allclose(unpack(answer["clip"]), sentence / np.linalg.norm(sentence), atol=1e-3)
+    assert api("POST", "/text", b'{"text": ""}')[0] == 422
+    assert api("POST", "/text", b"[1]")[0] == 422
+    assert api("POST", "/text", json.dumps({"text": "x" * 201}).encode())[0] == 422

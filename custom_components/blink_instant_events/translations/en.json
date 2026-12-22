@@ -450,6 +450,28 @@
           "description": "How far back to look, up to 7 days."
         }
       }
+    },
+    "search": {
+      "name": "Search detections",
+      "description": "Find past detections (up to 7 days) by describing them in plain words, such as 'a delivery person with a box' or 'a red car'. Pro, with Camera Vision 0.6 or later.",
+      "fields": {
+        "query": {
+          "name": "Describe it",
+          "description": "What was in the picture, in a few words."
+        },
+        "hours": {
+          "name": "Hours",
+          "description": "How far back to look, up to 7 days."
+        },
+        "limit": {
+          "name": "Results",
+          "description": "At most this many, best first."
+        },
+        "min_score": {
+          "name": "Minimum score",
+          "description": "How alike the picture and the words must be (CLIP's cosine; matches are usually 0.25 or more). Lower finds more, and more that's wrong."
+        }
+      }
     }
   },
   "issues": {
@@ -480,6 +502,9 @@
     },
     "pro_digest": {
       "message": "The digest is part of Pro ($10 once: {url})."
+    },
+    "pro_search": {
+      "message": "Search is part of Pro ($10 once: {url})."
     }
   }
 }

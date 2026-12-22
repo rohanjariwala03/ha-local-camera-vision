@@ -1,7 +1,7 @@
 name: Camera Vision
-version: 0.5.0
+version: 0.6.0
 slug: blink_vision
-description: Local face recognition, person, vehicle and animal detection and package detection for Local Camera Vision
+description: Local face recognition, person, vehicle and animal detection package detection and search for Local Camera Vision
 url: https://github.com/rohanjariwala03/ha-local-camera-vision/tree/main/blink_vision
 arch:
   - aarch64

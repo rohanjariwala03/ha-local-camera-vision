@@ -46,6 +46,7 @@ def main() -> None:
         ("faces (YuNet + SFace)", lambda: server.faces(image)),
         ("objects (YOLOX-S 640)", lambda: server.objects(image)),
         ("package (CLIP, Pro)", lambda: server.package(image)),
+        ("search query (CLIP text, Pro)", lambda: server.text_vector("a delivery person with a box")),
         ("one frame, all", lambda: (server.faces(image), server.objects(image), server.package(image))),
     ):
         times = timed(runs, call)
