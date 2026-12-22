@@ -478,7 +478,7 @@
     },
     "name_vehicle": {
       "name": "Name a vehicle",
-      "description": "Teach a number plate, so detections say “Alex's car” instead of “a vehicle”. Plates are only read once a vehicle is named, and only known ones are kept. Pro, with Camera Vision 0.7 or later.",
+      "description": "Teach a number plate, so detections say “Alex's car” instead of “a vehicle”. Plates are only read once a vehicle is named, and only known ones are kept. Pro, with Camera Vision 0.6 or later.",
       "fields": {
         "plate": {
           "name": "Plate",

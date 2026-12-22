@@ -254,7 +254,7 @@ response_variable: found
 
 ## Known vehicles
 
-With [Pro](../README.md#free-and-pro) and Camera Vision 0.7, name your own vehicles by their plate:
+With [Pro](../README.md#free-and-pro) and Camera Vision 0.6, name your own vehicles by their plate:
 
 ```yaml
 action: blink_instant_events.name_vehicle
