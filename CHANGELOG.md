@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0
+
+- **Daily digest (Pro).** The new `digest` action sums up what the cameras saw in the last hours in one
+  message: "2 packages (10:14 am, 2:30 pm). Alex (last 5:42 pm). 3 unknown visitors, 1 seen before. 4
+  vehicles." A package that stays on the porch counts once, when it shows up. The new **Daily digest**
+  blueprint sends it to your phone at a time you pick, and skips quiet days.
+
 ## 0.12.1
 
 - A **Camera in Home Assistant** now shows its motion sensor under **Configure**, and you can pick a

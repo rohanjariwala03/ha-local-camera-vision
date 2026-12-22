@@ -167,6 +167,9 @@ async def test_free_install(
     with pytest.raises(ServiceValidationError) as err:
         await enroll(name="Alex", file="/media/alex.jpg")
     assert err.value.translation_key == "pro_people"
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(DOMAIN, "digest", {}, blocking=True, return_response=True)
+    assert err.value.translation_key == "pro_digest"
     hass.states.async_set("camera.porch", "idle")
     with patch(
         "custom_components.blink_instant_events.ai.services.async_get_image",
@@ -185,3 +188,5 @@ async def test_free_install(
     await hass.async_block_till_done()
     assert hass.states.get("calendar.backyard_visitors") is not None
     assert hass.states.get("binary_sensor.backyard_package").state == "off"
+    digest = await hass.services.async_call(DOMAIN, "digest", {}, blocking=True, return_response=True)
+    assert (digest["detections"], digest["unknown_visitors"]) == (1, 1)

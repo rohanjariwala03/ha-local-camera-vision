@@ -94,4 +94,14 @@ set_zone:
       selector:
         object:
 
+digest:
+  fields:
+    hours:
+      default: 24
+      selector:
+        number:
+          min: 1
+          max: 168
+          unit_of_measurement: h
+
 forget_visitors:

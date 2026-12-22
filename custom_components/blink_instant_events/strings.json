@@ -437,6 +437,16 @@
     "forget_visitors": {
       "name": "Forget recurring visitors",
       "description": "Admins only. Deletes the face fingerprints of every stranger kept for recurring visitors (Pro). They are also forgotten 30 days after they were last seen."
+    },
+    "digest": {
+      "name": "Digest",
+      "description": "What the cameras saw in the last hours, in one message: packages, people you know, unknown visitors (and who came before), vehicles. Pro.",
+      "fields": {
+        "hours": {
+          "name": "Hours",
+          "description": "How far back to look, up to 7 days."
+        }
+      }
     }
   },
   "issues": {
@@ -464,6 +474,9 @@
     },
     "pro_teach": {
       "message": "Teaching a face from an alert or a detection is part of Pro ($10 once: {url}). You can still teach it from a camera or a photo file."
+    },
+    "pro_digest": {
+      "message": "The digest is part of Pro ($10 once: {url})."
     }
   }
 }

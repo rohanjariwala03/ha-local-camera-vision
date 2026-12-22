@@ -1,0 +1,52 @@
+"""The daily digest: packages counted once while they sit there, people's last time, strangers once each."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+from custom_components.blink_instant_events.ai.digest import digest, package_arrivals
+from homeassistant.util import dt as dt_util
+
+NOW = datetime(2026, 12, 22, 21, 0, tzinfo=dt_util.UTC)
+
+
+def row(minutes_ago: int, slug: str = "porch", labels: tuple = (), people: tuple = (), **extra: object) -> dict:
+    created = (NOW - timedelta(minutes=minutes_ago)).isoformat()
+    return {
+        "id": f"{slug}{minutes_ago}",
+        "entry_id": "e",
+        "slug": slug,
+        "camera": slug.title(),
+        "created_at": created,
+        "labels": list(labels),
+        "people": list(people),
+        "unknown_faces": 0,
+        "visitors": [],
+    } | extra
+
+
+def test_digest() -> None:
+    dt_util.set_default_time_zone(dt_util.UTC)
+    rows = [
+        row(2000, labels=("package",)),  # yesterday's parcel, still there this morning: not new today
+        row(600, labels=("package",)),
+        row(500, labels=("person",)),  # picked up
+        row(400, labels=("package", "person")),  # a new delivery
+        row(300, labels=("package",)),  # still there
+        row(200, slug="drive", labels=("package",)),  # another camera's first
+        row(390, slug="door", labels=("person",), people=("Alex",)),
+        row(60, slug="door", labels=("person",), people=("Alex",)),
+        row(100, slug="door", labels=("person",), unknown_faces=1, visitors=[{"number": 7, "seen": 3}]),
+        row(90, slug="door", labels=("person",), unknown_faces=1, visitors=[{"number": 7, "seen": 4}]),
+        # two strangers, one with no fingerprint
+        row(80, slug="door", labels=("person",), unknown_faces=2, visitors=[{"number": 8, "seen": 1}]),
+        row(70, slug="drive", labels=("vehicle",)),
+    ]
+    assert [r["id"] for r in package_arrivals(rows)] == ["porch2000", "porch400", "drive200"]
+    answer = digest(rows, NOW - timedelta(hours=24))
+    assert answer["message"] == (
+        "2 packages (2:20 pm, 5:40 pm). Alex (last 8:00 pm). 3 unknown visitors, 1 seen before. 1 vehicle."
+    )
+    assert digest(rows, NOW - timedelta(hours=24), twelve_hour=False)["message"].startswith("2 packages (14:20,")
+    assert (answer["detections"], answer["vehicles"], answer["seen_before"]) == (11, 1, 1)
+    assert digest(rows, NOW)["message"] == "Nothing seen."

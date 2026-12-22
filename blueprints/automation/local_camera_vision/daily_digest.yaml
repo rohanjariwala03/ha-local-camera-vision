@@ -1,0 +1,50 @@
+blueprint:
+  name: Daily digest (Pro)
+  description: >-
+    Once a day, one phone notification with what your cameras saw since the last one: packages, people you
+    know (and when they were last seen), unknown visitors and how many came before, vehicles. Needs Local
+    Camera Vision Pro.
+  domain: automation
+  source_url: https://github.com/rohanjariwala03/ha-local-camera-vision/blob/main/blueprints/automation/local_camera_vision/daily_digest.yaml
+  input:
+    at:
+      name: Time
+      description: When to send it. It covers the 24 hours before.
+      default: "21:00:00"
+      selector:
+        time:
+    phone:
+      name: Phone
+      description: The phone (Home Assistant app) to notify.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    skip_quiet:
+      name: Skip quiet days
+      description: Send nothing when the cameras saw nothing.
+      default: true
+      selector:
+        boolean:
+
+mode: single
+
+triggers:
+  - trigger: time
+    at: !input at
+
+variables:
+  phone: !input phone
+  notify: "notify.mobile_app_{{ device_attr(phone, 'name') | slugify }}"
+  skip_quiet: !input skip_quiet
+
+actions:
+  - action: blink_instant_events.digest
+    data:
+      hours: 24
+    response_variable: digest
+  - condition: "{{ not skip_quiet or digest.detections > 0 }}"
+  - action: "{{ notify }}"
+    data:
+      title: Today at your cameras
+      message: "{{ digest.message }}"

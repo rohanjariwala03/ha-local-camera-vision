@@ -8,6 +8,7 @@ in a past detection (its `detection_id`; `face` picks one by the number on the p
 
 from __future__ import annotations
 
+from datetime import timedelta
 import json
 from pathlib import Path
 from typing import Any
@@ -23,11 +24,13 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util, slugify
+from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 
 from ..const import CONF_CAMERA, DOMAIN, PRO_URL
 from ..pro import is_pro
 from ..providers.base import Source
-from .pipeline import detection_key, get_pipeline
+from .digest import digest
+from .pipeline import KEEP, detection_key, get_pipeline
 from .views import MAX_PHOTO
 
 FREE_PEOPLE = 2  # known people without Pro; more photos of them are always fine
@@ -64,6 +67,9 @@ ZONE = vol.Schema(
     }
 )
 SNAPSHOT = vol.Schema({vol.Required("camera"): cv.entity_domain("camera")})
+DIGEST = vol.Schema(
+    {vol.Optional("hours", default=24): vol.All(vol.Coerce(float), vol.Range(min=1, max=KEEP.days * 24))}
+)
 
 
 async def _picture(hass: HomeAssistant, data: dict[str, Any]) -> bytes:
@@ -206,6 +212,17 @@ def async_setup_services(hass: HomeAssistant) -> None:
         await pipeline.async_load()
         return {"forgotten": pipeline.visitors.forget()}
 
+    async def daily_digest(call: ServiceCall) -> ServiceResponse:
+        if not is_pro(hass):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="pro_digest", translation_placeholders={"url": PRO_URL}
+            )
+        pipeline = get_pipeline(hass)
+        await pipeline.async_load()
+        since = dt_util.utcnow() - timedelta(hours=call.data["hours"])
+        return digest(list(pipeline.rows.values()), since, hass.config.units is US_CUSTOMARY_SYSTEM)
+
+    hass.services.async_register(DOMAIN, "digest", daily_digest, DIGEST, supports_response=SupportsResponse.ONLY)
     async_register_admin_service(
         hass, DOMAIN, "forget_visitors", forget_visitors, vol.Schema({}), supports_response=SupportsResponse.OPTIONAL
     )
