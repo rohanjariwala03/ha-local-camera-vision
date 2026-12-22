@@ -88,10 +88,12 @@ Or import a ready-made one:
 - **Who's at the door** (Pro): after a doorbell press, "Alex is at the door" on your phone and speakers. [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fwho_is_at_the_door.yaml)
 - **Person alert with picture**: quiet when only family, and teach a stranger's face from the alert. [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fperson_alert.yaml)
 - **Package alert with picture** (Pro): a package delivered or left at the door. [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fpackage_alert.yaml)
+- **Daily digest** (Pro): one evening notification, "2 packages (10:14 am, 2:30 pm). Alex (last 5:42 pm). 3 unknown visitors, 1 seen before." [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fdaily_digest.yaml)
+- **Package still there** (Pro): a reminder when a package has waited at the door for a while. [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fpackage_reminder.yaml)
 - **Blink doorbell on the TV**. [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fdoorbell_on_tv.yaml)
 
 Street traffic setting it off? Give the camera a [detection zone](docs/reference.md#detection-zones). Each
-camera also gets a **Visitors** calendar (who came when; Pro) and `person`, `known_person`, `uncertain_identity`, `vehicle`, `pet` and (Pro) `package` sensors. Home
+camera also gets a **Visitors** calendar (who came when; Pro) and `person`, `known_person`, `uncertain_identity`, `vehicle`, `pet` and (Pro) `package`, `package_waiting` and `known_vehicle` sensors. Home
 Assistant may add the area to the name (`camera.cameras_outdoor`), so check your entity ids first. The
 [reference](docs/reference.md) lists every entity, action and option.
 
@@ -111,6 +113,10 @@ extras on top of smart detection.
 | | The **Visitors** calendar |
 | | Recurring visitors: "An unknown person (seen 4 times in 30 days)" |
 | | Package detection: "A person and a package", a `package` sensor and the Package alert blueprint |
+| | "Package still there" reminders and a `package_waiting` sensor |
+| | The daily digest: packages, people, unknown visitors and vehicles in one notification |
+| | Search detections in plain words: "a delivery person with a box", "a red car" |
+| | Known vehicles by number plate: "Alex's car", and a `known_vehicle` sensor |
 
 Already set up before Pro existed? You keep all of it, no key needed. One key covers every camera in
 your Home Assistant: paste it in any camera's **Configure** form, under **Pro license key**. It's checked

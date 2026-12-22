@@ -21,6 +21,19 @@ MODELS = {
 # CLIP ViT-B/32 (OpenAI, MIT), image half only, quantized to 8 bits: 89 MB instead of 352.
 CLIP = "https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/main/onnx/"
 MODELS[CLIP + "vision_model_quantized.onnx"] = "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299"
+# Its text half for search, 4-bit weights with float16 (72 MB; the 8-bit one loses too much), and its tokenizer.
+MODELS[CLIP + "text_model_q4f16.onnx"] = "7640460b1389da7d4fa3b3ebcc80299fbe6850b209a009b5067d25c4a9d027d2"
+MODELS[CLIP.removesuffix("onnx/") + "tokenizer.json"] = (
+    "f7f3b7af117d467b58374797691a6438d3e6b9e9cef800dfd5dced7f697a90cd"
+)
+
+# Number plates (MIT, by ankandrew): YOLOv9-t finds a plate (7.8 MB), a CCT model reads it (5.3 MB).
+MODELS[
+    "https://github.com/ankandrew/open-image-models/releases/download/assets/yolo-v9-t-384-license-plates-end2end.onnx"
+] = "888397b96d761c89db40bc9c305838e8652660f5e282c2cadebbe8d2951a77a8"
+MODELS["https://github.com/ankandrew/fast-plate-ocr/releases/download/arg-plates/cct_s_v2_global.onnx"] = (
+    "384bbbd2cea3ef54761d3df70822ef3a349ee1a112aeafddbe0e3ba06bc6e47b"
+)
 
 target = Path(sys.argv[1])
 target.mkdir(parents=True, exist_ok=True)

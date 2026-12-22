@@ -1,0 +1,73 @@
+blueprint:
+  name: Package still there (Pro)
+  description: >-
+    A phone reminder when a package has been waiting at the door for a while: the camera's Package waiting
+    sensor stayed on that long. Cameras only look after motion, so it can first take a fresh look and stay
+    quiet if the package is gone. That look works with RTSP and other Home Assistant cameras; a Blink
+    camera's picture is its last snapshot, so leave it empty for Blink. Needs Local Camera Vision Pro.
+  domain: automation
+  source_url: https://github.com/rohanjariwala03/ha-local-camera-vision/blob/main/blueprints/automation/local_camera_vision/package_reminder.yaml
+  input:
+    waiting:
+      name: Package waiting sensor
+      description: The camera's Package waiting sensor, e.g. binary_sensor.front_door_package_waiting.
+      selector:
+        entity:
+          filter:
+            - integration: blink_instant_events
+              domain: binary_sensor
+    hours:
+      name: After
+      description: How long the package waits before the reminder.
+      default: 2
+      selector:
+        number:
+          min: 0.25
+          max: 24
+          step: 0.25
+          unit_of_measurement: h
+    camera:
+      name: Look again with
+      description: Optional. The camera entity to take a fresh look with first (not Blink).
+      default: ""
+      selector:
+        entity:
+          filter:
+            - domain: camera
+    phone:
+      name: Phone
+      description: The phone (Home Assistant app) to notify.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+
+mode: single
+
+triggers:
+  - trigger: state
+    entity_id: !input waiting
+    to: "on"
+    for:
+      hours: !input hours
+
+variables:
+  waiting: !input waiting
+  camera: !input camera
+  phone: !input phone
+  notify: "notify.mobile_app_{{ device_attr(phone, 'name') | slugify }}"
+
+actions:
+  - if: "{{ camera != '' }}"
+    then:
+      - action: blink_instant_events.process_snapshot
+        data:
+          camera: "{{ camera }}"
+        continue_on_error: true
+  - condition: "{{ is_state(waiting, 'on') }}"
+  - action: "{{ notify }}"
+    data:
+      title: >-
+        {% set device = device_id(waiting) %}{{ device_attr(device, 'name') if device else 'Camera' }}: package still there
+      message: >-
+        Waiting since {{ as_timestamp(state_attr(waiting, 'since')) | timestamp_custom('%-I:%M %p') }}.

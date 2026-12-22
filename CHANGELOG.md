@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.13.0
+
+Four new Pro features. Search and known vehicles need Camera Vision 0.6.0, which adds CLIP's text half (4-bit,
+72 MB) and a number plate detector and reader (13 MB together).
+
+- **Daily digest.** The new `digest` action sums up what the cameras saw in the last hours in one message:
+  "2 packages (10:14 am, 2:30 pm). Alex (last 5:42 pm). 3 unknown visitors, 1 seen before. 4 vehicles." A
+  package that stays on the porch counts once, when it shows up. The new **Daily digest** blueprint sends it
+  to your phone at a time you pick, and skips quiet days.
+- **Package still there.** A new `binary_sensor.<camera>_package_waiting` turns on when a package shows up and
+  stays on until a later detection on that camera shows none; its `since` says when it arrived. The new
+  **Package still there** blueprint reminds you after it has waited a while (2 h by default). For RTSP and
+  other Home Assistant cameras it can take a fresh look first and stay quiet if the package is gone.
+- **Search detections in plain words.** The new `search` action finds detections from the last 7 days by
+  description, such as "a delivery person with a box" or "a red car", best first, with a link to each
+  picture (about 11 ms a search on an M-series Mac). Each detection keeps one CLIP vector (about 1.4 KB, no
+  picture); detections from before the update can't be searched. See [Search](docs/reference.md#search).
+- **Known vehicles by number plate.** Name your vehicles with the new `name_vehicle` action (plate and name,
+  e.g. "Alex's car"); detections then say "Alex's car" instead of "a vehicle", the new
+  `binary_sensor.<camera>_known_vehicle` turns on, and the digest says when it was last seen. Plates are
+  only read once a vehicle is named, and only matches are kept; `forget_vehicle` removes one. About 45 ms a
+  frame with a vehicle. See [Known vehicles](docs/reference.md#known-vehicles).
+
 ## 0.12.1
 
 - A **Camera in Home Assistant** now shows its motion sensor under **Configure**, and you can pick a

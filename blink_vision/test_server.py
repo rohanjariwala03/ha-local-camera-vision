@@ -213,3 +213,91 @@ def test_package(api: Any, monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(server, "clip", FakeClip(vectors[-1]))
     assert "package" not in api("POST", "/analyze?packages=1", jpeg)[1]
+
+
+class FakeText:
+    """Stands in for CLIP's text half and its tokenizer: every sentence comes out as `vector`."""
+
+    def __init__(self, vector: np.ndarray) -> None:
+        self.vector = vector
+        self.texts: list[str] = []
+
+    def encode(self, text: str) -> Any:
+        self.texts.append(text)
+        return type("Encoding", (), {"ids": list(range(len(text.split())))})()
+
+    def run(self, _outputs: list[str], feed: dict[str, np.ndarray]) -> list[np.ndarray]:
+        assert feed["input_ids"].dtype == np.int64
+        return [self.vector[np.newaxis] * 2]
+
+
+def unpack(packed: str) -> np.ndarray:
+    import base64  # noqa: PLC0415
+
+    return np.frombuffer(base64.b64decode(packed), "<f2").astype(np.float32)
+
+
+def test_search_vectors(api: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """?embed=1 gives the picture's CLIP vector; /text gives a sentence's; both unit length, float16."""
+    picture = np.random.default_rng(2).standard_normal(512).astype(np.float32)
+    sentence = np.random.default_rng(3).standard_normal(512).astype(np.float32)
+    monkeypatch.setattr(server, "clip", FakeClip(picture))
+    use_faces(monkeypatch)
+    jpeg = cv2.imencode(".jpg", photo())[1].tobytes()
+    assert "clip" not in api("POST", "/analyze", jpeg)[1]
+    status, answer = api("POST", "/analyze?embed=1", jpeg)
+    assert status == 200 and "package" not in answer
+    assert np.allclose(unpack(answer["clip"]), picture / np.linalg.norm(picture), atol=1e-3)
+
+    assert api("POST", "/text", json.dumps({"text": "a red car"}).encode())[0] == 503  # no text model yet
+    text = FakeText(sentence)
+    monkeypatch.setattr(server, "clip_text", text)
+    monkeypatch.setattr(server, "tokenizer", text)
+    status, answer = api("POST", "/text", json.dumps({"text": " a red car "}).encode())
+    assert status == 200 and text.texts == ["a photo of a red car"]
+    assert np.allclose(unpack(answer["clip"]), sentence / np.linalg.norm(sentence), atol=1e-3)
+    assert api("POST", "/text", b'{"text": ""}')[0] == 422
+    assert api("POST", "/text", b"[1]")[0] == 422
+    assert api("POST", "/text", json.dumps({"text": "x" * 201}).encode())[0] == 422
+
+
+class FakePlates:
+    """Stands in for the plate detector and reader: one plate at `spot` (in the crop), reading `text`."""
+
+    def __init__(self, text: str, spot: tuple[int, int, int, int] = (100, 200, 180, 240), score: float = 0.9) -> None:
+        self.text, self.spot, self.score = text, spot, score
+        self.crops: list[tuple[int, ...]] = []
+
+    def run(self, outputs: list[str] | None, feed: dict[str, np.ndarray]) -> list[np.ndarray]:
+        if "images" in feed:  # the detector, on the 384 px letterboxed crop
+            self.crops.append(feed["images"].shape)
+            return [np.array([[0, *self.spot, 0, self.score]], np.float32)]
+        assert outputs == ["plate"] and feed["input"].shape == (1, 64, 128, 3)
+        odds = np.full((10, 37), 0.001, np.float32)
+        for slot, char in enumerate(self.text.ljust(10, "_")):
+            odds[slot, server.PLATE_ALPHABET.index(char)] = 0.95
+        return [odds[np.newaxis]]
+
+
+def test_plates(api: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """?plates=1 reads the plate of each of the biggest vehicles into it; unsure readings and people are left."""
+    found = [
+        {"label": "car", "group": "vehicle", "score": 0.9, "box": [20, 20, 200, 150]},
+        {"label": "person", "group": "person", "score": 0.9, "box": [0, 0, 50, 100]},
+    ]
+    monkeypatch.setattr(server, "objects", lambda image: [dict(o) for o in found])
+    use_faces(monkeypatch)
+    fake = FakePlates("ABC123")
+    monkeypatch.setattr(server, "plate_detector", fake)
+    monkeypatch.setattr(server, "plate_reader", fake)
+    jpeg = cv2.imencode(".jpg", photo())[1].tobytes()
+    assert all("plate" not in o for o in api("POST", "/analyze", jpeg)[1]["objects"]) and not fake.crops
+    car, person = api("POST", "/analyze?plates=1", jpeg)[1]["objects"]
+    assert car["plate"] == {"text": "ABC123", "score": 0.95} and "plate" not in person
+    assert fake.crops == [(1, 3, 384, 384)]
+
+    monkeypatch.setitem(server.SETTINGS, "plate_read", 0.99)  # the reader isn't that sure
+    assert "plate" not in api("POST", "/analyze?plates=1", jpeg)[1]["objects"][0]
+    monkeypatch.setitem(server.SETTINGS, "plate_read", 0.6)
+    fake.score = 0.3  # no plate the detector is sure of
+    assert "plate" not in api("POST", "/analyze?plates=1", jpeg)[1]["objects"][0]

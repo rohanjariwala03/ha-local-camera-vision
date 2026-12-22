@@ -1,7 +1,10 @@
 """Camera Vision: who and what is in a picture, on your own hardware.
 
 POST /analyze           JPEG body -> {"objects": [...], "faces": [...]}; unknown faces carry their "feature";
-                        ?packages=1 adds "package" (CLIP's likelihood) when a package is in the picture
+                        ?packages=1 adds "package" (CLIP's likelihood) when a package is in the picture;
+                        ?embed=1 adds "clip": the picture's CLIP vector (512 float16, little-endian, base64)
+                        ?plates=1 reads number plates: a vehicle gets "plate": {"text", "score"} when one is clear
+POST /text              {"text": "a red car"} -> {"clip": ...}: the sentence's CLIP vector, to search pictures by
 GET  /people            -> {"people": [{"name", "photos"}]}
 POST /people/<name>     JPEG body: learn this face (the largest one in the photo); ?force=1 past a look-alike
 POST /people/<name>/not JPEG body: this face is not <name>; it stops matching them (their photos are kept)
@@ -13,7 +16,8 @@ Every other call needs `Authorization: Bearer <token>`. The token comes from BLI
 made once and kept in /data/token; as an add-on it is handed to Home Assistant through Supervisor discovery.
 
 Models from the OpenCV Model Zoo: YuNet finds faces, SFace tells them apart, YOLOX-S finds people,
-vehicles and animals. CLIP (OpenAI, ViT-B/32) tells whether a package is in the picture, by how much more
+vehicles and animals. YOLOv9-t (open-image-models) finds a vehicle's number plate and a CCT model
+(fast-plate-ocr) reads it. CLIP (OpenAI, ViT-B/32) tells whether a package is in the picture, by how much more
 the picture is like one of PROMPTS' package sentences than like the others. As an add-on it is only
 reachable on Home Assistant's internal network.
 
@@ -24,6 +28,7 @@ as similar to one of a person's "not them" faces as to their photos is not them.
 
 from __future__ import annotations
 
+import base64
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -68,6 +73,8 @@ SETTINGS: dict[str, float] = {
     "uncertain_from": 0.30,
     "object_score": 0.45,
     "package_score": 0.5,  # CLIP's likelihood (0-1) that the picture shows a package
+    "plate_score": 0.5,  # the plate detector's confidence
+    "plate_read": 0.6,  # the reader's least sure character must be at least this sure
 }
 PROMPTS = Path(os.environ.get("PROMPTS", Path(__file__).with_name("prompts.json")))
 CLIP_SIZE = 224
@@ -76,6 +83,9 @@ CLIP_STD = np.array([0.26862954, 0.26130258, 0.27577711], np.float32)
 CLIP_SCALE = 100.0  # CLIP's learned logit scale
 NMS = 0.5
 SIZE = 640
+PLATE_SIZE = 384  # the plate detector's input
+PLATE_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_"  # "_" pads plates shorter than its 10 slots
+PLATE_VEHICLES = 3  # the biggest vehicles in a frame get their plate read
 
 COCO = (
     "person bicycle car motorcycle airplane bus train truck boat traffic_light fire_hydrant stop_sign "
@@ -97,6 +107,10 @@ detector: Any = None
 recognizer: Any = None
 yolox: Any = None
 clip: Any = None
+clip_text: Any = None  # CLIP's text half and its tokenizer, for search
+tokenizer: Any = None
+plate_detector: Any = None  # YOLOv9-t (open-image-models) and the CCT reader (fast-plate-ocr), both MIT
+plate_reader: Any = None
 prompt_vectors = np.zeros((0, 512), np.float32)
 package_prompts = 0  # the first this many prompts are packages
 GRID = STRIDE = np.zeros((0, 2))
@@ -159,7 +173,8 @@ def announce() -> None:
 
 def load_models() -> None:
     """The four networks, YOLOX's anchor grid and CLIP's prompts."""
-    global detector, recognizer, yolox, clip, prompt_vectors, package_prompts, GRID, STRIDE  # noqa: PLW0603
+    global detector, recognizer, yolox, clip, clip_text, tokenizer, prompt_vectors, package_prompts, GRID, STRIDE  # noqa: PLW0603
+    global plate_detector, plate_reader  # noqa: PLW0603
     detector = cv2.FaceDetectorYN.create(
         str(MODELS / "face_detection_yunet_2023mar.onnx"), "", (320, 320), SETTINGS["face_score"], 0.3, 5000
     )
@@ -179,6 +194,20 @@ def load_models() -> None:
     )
     prompts = json.loads(PROMPTS.read_text())
     prompt_vectors, package_prompts = np.array(prompts["vectors"], np.float32), prompts["package"]
+    if (MODELS / "text_model_q4f16.onnx").is_file():
+        from tokenizers import Tokenizer  # noqa: PLC0415 - only with the text model
+
+        clip_text = onnxruntime.InferenceSession(
+            str(MODELS / "text_model_q4f16.onnx"), options, providers=["CPUExecutionProvider"]
+        )
+        tokenizer = Tokenizer.from_file(str(MODELS / "tokenizer.json"))
+    if (MODELS / "cct_s_v2_global.onnx").is_file():
+        plate_detector = onnxruntime.InferenceSession(
+            str(MODELS / "yolo-v9-t-384-license-plates-end2end.onnx"), options, providers=["CPUExecutionProvider"]
+        )
+        plate_reader = onnxruntime.InferenceSession(
+            str(MODELS / "cct_s_v2_global.onnx"), options, providers=["CPUExecutionProvider"]
+        )
 
 
 def load_people() -> None:
@@ -243,10 +272,10 @@ def objects(image: np.ndarray) -> list[dict]:
     return found
 
 
-def package(image: np.ndarray) -> float:
-    """CLIP's likelihood that the picture shows a package: softmax over the prompts, the package ones summed.
+def clip_vector(image: np.ndarray) -> np.ndarray:
+    """CLIP's unit vector for the whole picture.
 
-    The whole frame is padded square (not cropped, as CLIP usually is), so a box at the edge still counts.
+    The frame is padded square (not cropped, as CLIP usually is), so a box at the edge still counts.
     ponytail: one look at the whole frame; a small box far away can slip under 224 px. Tiles if that bites.
     """
     height, width = image.shape[:2]
@@ -258,9 +287,90 @@ def package(image: np.ndarray) -> float:
     pixels = cv2.resize(cv2.cvtColor(square, cv2.COLOR_BGR2RGB), (CLIP_SIZE, CLIP_SIZE), interpolation=cv2.INTER_CUBIC)
     pixels = ((pixels.astype(np.float32) / 255 - CLIP_MEAN) / CLIP_STD).transpose(2, 0, 1)[np.newaxis]
     vector = clip.run(["image_embeds"], {"pixel_values": pixels})[0][0]
-    logits = CLIP_SCALE * prompt_vectors @ (vector / np.linalg.norm(vector))
+    return vector / np.linalg.norm(vector)
+
+
+def package_odds(vector: np.ndarray) -> float:
+    """CLIP's likelihood that the picture shows a package: softmax over the prompts, the package ones summed."""
+    logits = CLIP_SCALE * prompt_vectors @ vector
     odds = np.exp(logits - logits.max())
     return float(odds[:package_prompts].sum() / odds.sum())
+
+
+def package(image: np.ndarray) -> float:
+    """The package likelihood of a picture."""
+    return package_odds(clip_vector(image))
+
+
+def pack(vector: np.ndarray) -> str:
+    """A CLIP vector as base64 float16 (1 KB instead of a 512-number JSON list)."""
+    return base64.b64encode(vector.astype("<f2").tobytes()).decode()
+
+
+def text_vector(text: str) -> str:
+    """CLIP's vector for "a photo of <text>", packed."""
+    if clip_text is None:
+        raise Refused(503, "Search needs CLIP's text model; update the Camera Vision add-on")
+    text = text.strip()
+    if not 0 < len(text) <= 200:
+        raise Refused(422, "Send a sentence of at most 200 characters")
+    ids = np.array([tokenizer.encode(f"a photo of {text}").ids[:77]], np.int64)
+    with lock:
+        vector = clip_text.run(["text_embeds"], {"input_ids": ids})[0][0]
+    return pack(vector / np.linalg.norm(vector))
+
+
+def find_plate(crop: np.ndarray) -> tuple[list[int], float] | None:
+    """The surest plate in a vehicle's crop: (x, y, w, h in the crop, confidence), letterboxed to 384 px."""
+    height, width = crop.shape[:2]
+    ratio = min(PLATE_SIZE / height, PLATE_SIZE / width)
+    new_w, new_h = round(width * ratio), round(height * ratio)
+    left, top = (PLATE_SIZE - new_w) // 2, (PLATE_SIZE - new_h) // 2
+    padded = np.full((PLATE_SIZE, PLATE_SIZE, 3), 114, np.uint8)
+    padded[top : top + new_h, left : left + new_w] = cv2.resize(crop, (new_w, new_h))
+    pixels = (cv2.cvtColor(padded, cv2.COLOR_BGR2RGB).transpose(2, 0, 1)[np.newaxis] / 255).astype(np.float32)
+    rows = plate_detector.run(None, {"images": pixels})[0]  # [batch, x1, y1, x2, y2, class, score]
+    rows = rows[rows[:, 6] >= SETTINGS["plate_score"]] if len(rows) else rows
+    if not len(rows):
+        return None
+    _b, x1, y1, x2, y2, _c, score = rows[rows[:, 6].argmax()]
+    x1, x2 = ((v - left) / ratio for v in (x1, x2))
+    y1, y2 = ((v - top) / ratio for v in (y1, y2))
+    return box(x1, y1, x2 - x1, y2 - y1), float(score)
+
+
+def read_plate(plate: np.ndarray) -> tuple[str, float]:
+    """The characters on a plate crop and how sure the reader is of its least sure one."""
+    pixels = cv2.resize(cv2.cvtColor(plate, cv2.COLOR_BGR2RGB), (128, 64), interpolation=cv2.INTER_LINEAR)
+    odds = plate_reader.run(["plate"], {"input": pixels[np.newaxis]})[0][0]  # 10 slots x 37 characters
+    chars = [PLATE_ALPHABET[i] for i in odds.argmax(1)]
+    sure = [float(p) for p, char in zip(odds.max(1), chars, strict=True) if char != "_"]
+    return "".join(char for char in chars if char != "_"), min(sure, default=0.0)
+
+
+def plates(image: np.ndarray, found: list[dict]) -> None:
+    """Read the plates of the biggest vehicles into their objects. Call with the lock held.
+
+    ponytail: each vehicle's box, padded a little, is searched for one plate; two plates on one box (a car
+    behind a car) give the surer one. Tiles or a whole-frame pass if plates outside vehicle boxes matter.
+    """
+    vehicles = sorted((o for o in found if o["group"] == "vehicle"), key=lambda o: o["box"][2] * o["box"][3])
+    height, width = image.shape[:2]
+    for vehicle in vehicles[::-1][:PLATE_VEHICLES]:
+        x, y, w, h = vehicle["box"]
+        pad_x, pad_y = w // 10, h // 10
+        left, top = max(0, x - pad_x), max(0, y - pad_y)
+        crop = image[top : min(height, y + h + pad_y), left : min(width, x + w + pad_x)]
+        if crop.size == 0 or not (spot := find_plate(crop)):
+            continue
+        (px, py, pw, ph), _score = spot
+        mx, my = pw // 20, ph // 10
+        plate = crop[max(0, py - my) : py + ph + my, max(0, px - mx) : px + pw + mx]
+        if plate.size == 0:
+            continue
+        text, sure = read_plate(plate)
+        if len(text) >= 2 and sure >= SETTINGS["plate_read"]:
+            vehicle["plate"] = {"text": text, "score": round(sure, 3)}
 
 
 def box(x: float, y: float, w: float, h: float) -> list[int]:
@@ -293,10 +403,13 @@ def identify(feature: np.ndarray) -> dict[str, Any]:
     return match | {"similarity": round(similarity, 3)}
 
 
-def analyze(image: np.ndarray, packages: bool = False) -> dict:
+def analyze(image: np.ndarray, packages: bool = False, embed: bool = False, read_plates: bool = False) -> dict:
     with lock:
         found_faces, found_objects = faces(image), objects(image)
-        likelihood = package(image) if packages else 0.0
+        vector = clip_vector(image) if packages or embed else None
+        if read_plates and plate_reader is not None:
+            plates(image, found_objects)
+    likelihood = package_odds(vector) if packages and vector is not None else 0.0
     named = []
     for row, feature in found_faces:
         face = identify(feature) | {"score": round(float(row[-1]), 3), "box": box(*row[:4])}
@@ -310,6 +423,8 @@ def analyze(image: np.ndarray, packages: bool = False) -> dict:
     found = {"width": width, "height": height, "objects": found_objects, "faces": named}
     if likelihood >= SETTINGS["package_score"]:
         found["package"] = round(likelihood, 3)
+    if embed and vector is not None:
+        found["clip"] = pack(vector)
     return found
 
 
@@ -440,8 +555,17 @@ class Handler(BaseHTTPRequestHandler):
         path = self._path()
         try:
             if path == "/analyze":
-                packages = parse_qs(urlsplit(self.path).query).get("packages") == ["1"]
-                self._send(200, analyze(decode(self._body()), packages))
+                query = parse_qs(urlsplit(self.path).query)
+                packages, embed = query.get("packages") == ["1"], query.get("embed") == ["1"]
+                self._send(200, analyze(decode(self._body()), packages, embed, query.get("plates") == ["1"]))
+            elif path == "/text":
+                try:
+                    text = json.loads(self._body()).get("text")
+                except (ValueError, AttributeError):
+                    text = None
+                if not isinstance(text, str):
+                    raise Refused(422, 'Send {"text": "..."}')
+                self._send(200, {"clip": text_vector(text)})
             elif path.startswith("/people/") and (name := self._name("/not")):
                 self._send(200, not_this_person(name, decode(self._body())))
             elif path.startswith("/people/") and (name := self._name()):

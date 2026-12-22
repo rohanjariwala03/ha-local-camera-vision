@@ -8,6 +8,7 @@ in a past detection (its `detection_id`; `face` picks one by the number on the p
 
 from __future__ import annotations
 
+from datetime import timedelta
 import json
 from pathlib import Path
 from typing import Any
@@ -17,17 +18,22 @@ from aiohttp import ClientError
 import voluptuous as vol
 
 from homeassistant.components.camera import async_get_image
+from homeassistant.components.http.auth import async_sign_path
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util, slugify
+from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 
 from ..const import CONF_CAMERA, DOMAIN, PRO_URL
 from ..pro import is_pro
 from ..providers.base import Source
-from .pipeline import detection_key, get_pipeline
+from .digest import digest
+from .pipeline import API, IMAGE_TTL, KEEP, detection_key, get_pipeline
+from .plates import normalize
+from .search import MIN_SCORE, rank, unpack
 from .views import MAX_PHOTO
 
 FREE_PEOPLE = 2  # known people without Pro; more photos of them are always fine
@@ -64,6 +70,30 @@ ZONE = vol.Schema(
     }
 )
 SNAPSHOT = vol.Schema({vol.Required("camera"): cv.entity_domain("camera")})
+
+
+def _plate(value: Any) -> str:
+    plate = normalize(cv.string(value))
+    if not 2 <= len(plate) <= 10:
+        raise vol.Invalid("A plate has 2 to 10 letters and digits")
+    return plate
+
+
+VEHICLE = vol.Schema(
+    {vol.Required("plate"): _plate, vol.Required("name"): vol.All(cv.string, vol.Length(min=1, max=40))}
+)
+PLATE = vol.Schema({vol.Required("plate"): _plate})
+SEARCH = vol.Schema(
+    {
+        vol.Required("query"): vol.All(cv.string, vol.Length(min=1, max=200)),
+        vol.Optional("hours", default=KEEP.days * 24): vol.All(vol.Coerce(float), vol.Range(min=1, max=KEEP.days * 24)),
+        vol.Optional("limit", default=5): vol.All(vol.Coerce(int), vol.Range(min=1, max=20)),
+        vol.Optional("min_score", default=MIN_SCORE): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
+    }
+)
+DIGEST = vol.Schema(
+    {vol.Optional("hours", default=24): vol.All(vol.Coerce(float), vol.Range(min=1, max=KEEP.days * 24))}
+)
 
 
 async def _picture(hass: HomeAssistant, data: dict[str, Any]) -> bytes:
@@ -188,7 +218,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
             )
         except (ClientError, RuntimeError) as err:
             raise HomeAssistantError(f"Could not analyze {camera}: {err}") from err
-        return {k: v for k, v in row.items() if k not in ("entry_id",)}
+        return {k: v for k, v in row.items() if k not in ("entry_id", "clip")}
 
     async_register_admin_service(
         hass, DOMAIN, "enroll_face", enroll_face, PHOTO, supports_response=SupportsResponse.OPTIONAL
@@ -206,6 +236,65 @@ def async_setup_services(hass: HomeAssistant) -> None:
         await pipeline.async_load()
         return {"forgotten": pipeline.visitors.forget()}
 
+    async def daily_digest(call: ServiceCall) -> ServiceResponse:
+        if not is_pro(hass):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="pro_digest", translation_placeholders={"url": PRO_URL}
+            )
+        pipeline = get_pipeline(hass)
+        await pipeline.async_load()
+        since = dt_util.utcnow() - timedelta(hours=call.data["hours"])
+        return digest(list(pipeline.rows.values()), since, hass.config.units is US_CUSTOMARY_SYSTEM)
+
+    hass.services.async_register(DOMAIN, "digest", daily_digest, DIGEST, supports_response=SupportsResponse.ONLY)
+
+    async def search(call: ServiceCall) -> ServiceResponse:
+        if not is_pro(hass):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="pro_search", translation_placeholders={"url": PRO_URL}
+            )
+        pipeline = get_pipeline(hass)
+        await pipeline.async_load()
+        answer = await _vision(hass, "POST", "/text", json.dumps({"text": call.data["query"]}).encode())
+        query = unpack(answer["clip"])
+        since = (dt_util.utcnow() - timedelta(hours=call.data["hours"])).isoformat()
+        rows = [row for row in pipeline.rows.values() if row["created_at"] >= since]
+        found = await hass.async_add_executor_job(rank, query, rows, call.data["limit"], call.data["min_score"])
+        return {
+            "results": [
+                {k: row.get(k) for k in ("id", "camera", "created_at", "summary", "labels", "people")}
+                | {
+                    "score": score,
+                    "image": async_sign_path(hass, f"{API}/{row['id']}.jpg", IMAGE_TTL, use_content_user=True),
+                }
+                for score, row in found
+            ]
+        }
+
+    hass.services.async_register(DOMAIN, "search", search, SEARCH, supports_response=SupportsResponse.ONLY)
+
+    async def name_vehicle(call: ServiceCall) -> ServiceResponse:
+        if not is_pro(hass):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="pro_vehicles", translation_placeholders={"url": PRO_URL}
+            )
+        pipeline = get_pipeline(hass)
+        await pipeline.async_load()
+        pipeline.vehicles.set(call.data["plate"], call.data["name"])
+        return {"vehicles": pipeline.vehicles.listing()}
+
+    async def forget_vehicle(call: ServiceCall) -> ServiceResponse:
+        pipeline = get_pipeline(hass)
+        await pipeline.async_load()
+        pipeline.vehicles.set(call.data["plate"], None)
+        return {"vehicles": pipeline.vehicles.listing()}
+
+    async_register_admin_service(
+        hass, DOMAIN, "name_vehicle", name_vehicle, VEHICLE, supports_response=SupportsResponse.OPTIONAL
+    )
+    async_register_admin_service(
+        hass, DOMAIN, "forget_vehicle", forget_vehicle, PLATE, supports_response=SupportsResponse.OPTIONAL
+    )
     async_register_admin_service(
         hass, DOMAIN, "forget_visitors", forget_visitors, vol.Schema({}), supports_response=SupportsResponse.OPTIONAL
     )

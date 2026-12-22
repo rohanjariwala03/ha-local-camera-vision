@@ -1,7 +1,7 @@
 name: Camera Vision
-version: 0.5.0
+version: 0.6.0
 slug: blink_vision
-description: Local face recognition, person, vehicle and animal detection and package detection for Local Camera Vision
+description: Local face recognition; person, vehicle, animal, package and number plate detection; search. For Local Camera Vision
 url: https://github.com/rohanjariwala03/ha-local-camera-vision/tree/main/blink_vision
 arch:
   - aarch64
@@ -20,6 +20,8 @@ options:
   face_score: 0.8
   object_score: 0.45
   package_score: 0.5
+  plate_score: 0.5
+  plate_read: 0.6
   min_face: 32
   min_enrol_face: 80
   min_sharpness: 60
@@ -30,6 +32,8 @@ schema:
   face_score: float(0.3,0.99)
   object_score: float(0.1,0.95)
   package_score: float(0.1,0.99)
+  plate_score: float(0.1,0.99)
+  plate_read: float(0.1,0.99)
   min_face: int(16,256)
   min_enrol_face: int(32,512)
   min_sharpness: float(0,1000)

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Generator
 from datetime import timedelta
 import io
+import json
 from unittest.mock import MagicMock, patch
 
 from aiohttp import ClientError
@@ -13,6 +14,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
+from custom_components.blink_instant_events.ai.search import pack
 from custom_components.blink_instant_events.const import (
     CONF_PRO,
     CONF_PRO_KEY,
@@ -167,6 +169,15 @@ async def test_free_install(
     with pytest.raises(ServiceValidationError) as err:
         await enroll(name="Alex", file="/media/alex.jpg")
     assert err.value.translation_key == "pro_people"
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(DOMAIN, "digest", {}, blocking=True, return_response=True)
+    assert err.value.translation_key == "pro_digest"
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(DOMAIN, "search", {"query": "a car"}, blocking=True, return_response=True)
+    assert err.value.translation_key == "pro_search"
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(DOMAIN, "name_vehicle", {"plate": "AB1", "name": "Car"}, blocking=True)
+    assert err.value.translation_key == "pro_vehicles"
     hass.states.async_set("camera.porch", "idle")
     with patch(
         "custom_components.blink_instant_events.ai.services.async_get_image",
@@ -185,3 +196,56 @@ async def test_free_install(
     await hass.async_block_till_done()
     assert hass.states.get("calendar.backyard_visitors") is not None
     assert hass.states.get("binary_sensor.backyard_package").state == "off"
+    digest = await hass.services.async_call(DOMAIN, "digest", {}, blocking=True, return_response=True)
+    assert (digest["detections"], digest["unknown_visitors"]) == (1, 1)
+
+    # Package waiting: on from a package showing up until a detection without one.
+    waiting = "binary_sensor.backyard_package_waiting"
+    assert hass.states.get(waiting).state == "off"
+    source = config_entry.runtime_data.vision.source(mock_blink.cameras["Backyard"])
+    for key, answer in (("b", STRANGER | {"package": 0.9}), ("c", STRANGER | {"package": 0.8}), ("d", STRANGER)):
+        aioclient_mock.clear_requests()
+        aioclient_mock.post(f"{VISION}/analyze", json=answer)
+        when = dt_util.utcnow()
+        await config_entry.runtime_data.vision.pipeline.async_analyze(source, key * 24, [picture.getvalue()], when)
+        await hass.async_block_till_done()
+        if key == "b":
+            arrived = when.isoformat()
+        state = hass.states.get(waiting)
+        assert (state.state, state.attributes["since"]) == (("off", None) if key == "d" else ("on", arrived))
+
+    # Search: each detection keeps one CLIP vector (not in its event), and words find it.
+    aioclient_mock.clear_requests()
+    car = pack([1.0, *[0.0] * 511])
+    aioclient_mock.post(f"{VISION}/analyze", json=STRANGER | {"clip": car})
+    aioclient_mock.post(f"{VISION}/text", json={"clip": car})
+    await config_entry.runtime_data.vision.pipeline.async_analyze(source, "e" * 24, [picture.getvalue()], when)
+    await hass.async_block_till_done()
+    assert "clip" not in hass.states.get("event.backyard_blink_event").attributes
+    found = await hass.services.async_call(
+        DOMAIN, "search", {"query": "a red car"}, blocking=True, return_response=True
+    )
+    assert [(result["id"], result["score"]) for result in found["results"]] == [("e" * 24, 1.0)]
+    assert found["results"][0]["image"].startswith(f"/api/blink_instant_events/detections/{'e' * 24}.jpg?authSig=")
+    assert aioclient_mock.mock_calls[-1][2] == b'{"text": "a red car"}'
+
+    # Known vehicles: no plates are read until one is named; then only a match is kept.
+    assert "plates" not in aioclient_mock.mock_calls[0][1].query
+    named = await hass.services.async_call(
+        DOMAIN, "name_vehicle", {"plate": "hb-ab 123", "name": "Alex's car"}, blocking=True, return_response=True
+    )
+    assert named == {"vehicles": [{"plate": "HBAB123", "name": "Alex's car"}]}
+    car = {"label": "car", "group": "vehicle", "score": 0.9, "box": [10, 10, 300, 200]}
+    stranger_car = car | {"box": [400, 10, 200, 150], "plate": {"text": "ZZ9999", "score": 0.9}}
+    seen = {"faces": [], "objects": [car | {"plate": {"text": "HBAB128", "score": 0.8}}, stranger_car]}
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(f"{VISION}/analyze", json=seen)
+    pipeline = config_entry.runtime_data.vision.pipeline
+    row = await pipeline.async_analyze(source, "f" * 24, [picture.getvalue()], dt_util.utcnow())
+    await hass.async_block_till_done()
+    assert aioclient_mock.mock_calls[0][1].query["plates"] == "1"
+    assert (row["summary"], row["vehicles"]) == ("Alex's car", ["Alex's car"])
+    assert "ZZ9999" not in json.dumps(row) and "HBAB128" not in json.dumps(row)
+    assert hass.states.get("binary_sensor.backyard_known_vehicle").state == "on"
+    await hass.services.async_call(DOMAIN, "forget_vehicle", {"plate": "HBAB123"}, blocking=True)
+    assert pipeline.vehicles.plates == {}
