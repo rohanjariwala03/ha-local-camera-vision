@@ -9,7 +9,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from ...ai.entities import detection_binary_sensors
+from ...ai.entities import async_add_alert_sensors, detection_binary_sensors
 from ...const import SIGNAL_MOTION, SIGNAL_STREAM
 from . import LocalConfigEntry, LocalData
 
@@ -25,6 +25,7 @@ async def async_setup_entry(
     if data.reader is not None:
         entities += [LocalMotion(entry), StreamConnected(entry)]
     async_add_entities(entities)
+    await async_add_alert_sensors(hass, entry, [data.target], async_add_entities)
 
 
 class _LocalEntity(BinarySensorEntity):

@@ -1,0 +1,92 @@
+blueprint:
+  name: Custom alert with picture (Pro)
+  description: >-
+    A phone notification with the picture when a detection matches one of your custom alerts (set one with
+    the blink_instant_events.add_alert action, e.g. "garbage bins at the curb"). Reply "Not this" and the
+    alert stops matching pictures like it. Something that stays in view is seen again on every motion, so
+    it alerts at most once per quiet period. Needs Local Camera Vision Pro and Camera Vision 0.6 or later.
+  domain: automation
+  source_url: https://github.com/rohanjariwala03/ha-local-camera-vision/blob/main/blueprints/automation/local_camera_vision/custom_alert.yaml
+  input:
+    cameras:
+      name: Cameras
+      description: The cameras' event entities, e.g. event.front_door_blink_event or event.porch_event.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - integration: blink_instant_events
+              domain: event
+    alert:
+      name: Alert
+      description: The custom alert's name, as given to add_alert (e.g. Bins at the curb).
+      selector:
+        text:
+    phone:
+      name: Phone
+      description: The phone (Home Assistant app) to notify.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    quiet_hours:
+      name: Quiet period
+      description: After an alert, no other one from this automation for this long.
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 24
+          step: 0.5
+          unit_of_measurement: h
+
+mode: parallel
+max: 10
+
+triggers:
+  - trigger: state
+    entity_id: !input cameras
+    not_from: unavailable
+
+variables:
+  phone: !input phone
+  notify: "notify.mobile_app_{{ device_attr(phone, 'name') | slugify }}"
+  alert: !input alert
+  quiet_hours: !input quiet_hours
+  seen: "{{ trigger.to_state.attributes }}"
+
+conditions:
+  - "{{ seen.event_type == 'detection' and alert in (seen.alerts or []) }}"
+  - >-
+    {{ this.attributes.last_triggered is none
+       or now() - this.attributes.last_triggered > timedelta(hours=quiet_hours) }}
+
+actions:
+  - action: "{{ notify }}"
+    data:
+      title: "{{ seen.camera }}: {{ alert }}"
+      message: "{{ seen.summary }}"
+      data:
+        image: "{{ seen.image }}"
+        actions:
+          - action: "LCV_NOTALERT_{{ seen.detection_id }}"
+            title: Not this
+  - wait_for_trigger:
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data:
+          action: "LCV_NOTALERT_{{ seen.detection_id }}"
+    timeout:
+      hours: 12
+    continue_on_timeout: false
+  - action: blink_instant_events.not_this_alert
+    continue_on_error: true
+    response_variable: corrected
+    data:
+      name: "{{ alert }}"
+      detection: "{{ seen.detection_id }}"
+  - action: "{{ notify }}"
+    data:
+      message: >-
+        {{ ('Noted: ' ~ alert ~ ' now needs a score of ' ~ corrected.min_score ~ '.') if corrected is defined
+           else 'Could not note that; see the logs.' }}

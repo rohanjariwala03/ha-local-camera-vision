@@ -36,6 +36,7 @@ from homeassistant.util import dt as dt_util, slugify
 from ..const import CONF_VISION_TOKEN, CONF_VISION_URL, DOMAIN, EVENT_DETECTION, SIGNAL_DETECTION, SIGNAL_EVENT
 from ..pro import is_pro
 from ..providers.base import CameraEvent, Source
+from .alerts import Alerts
 from .plates import Vehicles, matches
 from .search import mean_vector
 from .visitors import VISITOR_DAYS, Visitors
@@ -410,6 +411,7 @@ class Pipeline:
         self._zones: Store[dict[str, list[list[float]]]] = Store(hass, 1, f"{DOMAIN}.zones")
         self.visitors = Visitors(hass)
         self.vehicles = Vehicles(hass)
+        self.alerts = Alerts(hass)
         # ponytail: one analysis at a time across all cameras; the add-on runs one model at a time anyway.
         self._lock = asyncio.Lock()
         self._loaded = False
@@ -432,6 +434,7 @@ class Pipeline:
             zones = await self._zones.async_load() or {}
             await self.visitors.async_load()
             await self.vehicles.async_load()
+            await self.alerts.async_load()
             self.zones = {camera: [(x, y) for x, y in points] for camera, points in zones.items()}
 
     def set_zone(self, camera: str, zone: Zone | None) -> None:
@@ -597,14 +600,19 @@ class Pipeline:
             "doorbell": doorbell,
             "clip": mean_vector(vectors),  # for search (Pro); not in events or attributes
         }
+        row["alerts"] = self.alerts.check(row["clip"], camera) if pro and row["clip"] else []
         if empty and not row["labels"]:
             row["summary"] = empty
         row["at_the_door"] = at_the_door(row) if doorbell and pro else None
         self.rows[key] = row
         self._prune()
-        self._store.async_delay_save(lambda: list(self.rows.values()), 5)
+        self.save_rows()
         self._announce(row, source)
         return row
+
+    def save_rows(self) -> None:
+        """Keep the detections (soon, not on every change)."""
+        self._store.async_delay_save(lambda: list(self.rows.values()), 5)
 
     def image_path(self, key: str) -> Path:
         """Where a detection's annotated best frame is kept."""
@@ -702,6 +710,7 @@ PUBLIC = (
     "doorbell",
     "at_the_door",
     "vehicles",
+    "alerts",
 )
 
 

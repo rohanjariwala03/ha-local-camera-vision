@@ -67,6 +67,7 @@ DOORBELL_TYPES = {"button_press"}
 SIGNAL_EVENT = f"{DOMAIN}_event_{{}}_{{}}"
 SIGNAL_CONNECTION = f"{DOMAIN}_connection_{{}}"
 SIGNAL_DETECTION = f"{DOMAIN}_detection_{{}}"
+SIGNAL_ALERTS = f"{DOMAIN}_alerts"  # a custom alert was added, changed or removed
 SIGNAL_MOTION = f"{DOMAIN}_motion_{{}}"  # a local camera's motion state changed
 SIGNAL_STREAM = f"{DOMAIN}_stream_{{}}"  # an RTSP camera's stream came or went
 

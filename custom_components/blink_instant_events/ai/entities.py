@@ -15,15 +15,19 @@ from homeassistant.components.binary_sensor import BinarySensorDeviceClass, Bina
 from homeassistant.components.calendar import CalendarEntity, CalendarEvent
 from homeassistant.components.image import ImageEntity
 from homeassistant.components.sensor import SensorEntity
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
-from ..const import SIGNAL_DETECTION
+from ..const import SIGNAL_ALERTS, SIGNAL_DETECTION
 from ..pro import is_pro
+from .alerts import matched_since
 from .digest import waiting_since
 from .pipeline import PUBLIC, get_pipeline
 
@@ -176,9 +180,7 @@ class PackageWaiting(DetectionEntity, BinarySensorEntity):
 
     @property
     def _since(self) -> str | None:
-        entry_id, slug = self._target.entry_id, self._target.slug
-        rows = get_pipeline(self.hass).rows.values()
-        return waiting_since([row for row in rows if row["slug"] == slug and row.get("entry_id", entry_id) == entry_id])
+        return waiting_since(_camera_rows(self.hass, self._target))
 
     @property
     def is_on(self) -> bool:
@@ -189,6 +191,71 @@ class PackageWaiting(DetectionEntity, BinarySensorEntity):
     def extra_state_attributes(self) -> dict[str, Any] | None:
         """Since when."""
         return {"since": self._since}
+
+
+def _camera_rows(hass: HomeAssistant, target: Target) -> list[dict[str, Any]]:
+    entry_id, slug = target.entry_id, target.slug
+    rows = get_pipeline(hass).rows.values()
+    return [row for row in rows if row["slug"] == slug and row.get("entry_id", entry_id) == entry_id]
+
+
+class AlertSensor(DetectionEntity, BinarySensorEntity):
+    """On while this camera's newest detections match a custom alert (Pro), like Package waiting."""
+
+    def __init__(self, target: Target, key: str, name: str) -> None:
+        """Initialize."""
+        super().__init__(target, f"alert_{key}")
+        self._attr_translation_key = None
+        self._attr_name = name
+        self.alert_name = name
+
+    @property
+    def _since(self) -> str | None:
+        return matched_since(_camera_rows(self.hass, self._target), self.alert_name)
+
+    @property
+    def is_on(self) -> bool:
+        """The newest detection matched."""
+        return self._since is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Since when, and the alert's sentence."""
+        alert = next((a for a in get_pipeline(self.hass).alerts.alerts.values() if a["name"] == self.alert_name), {})
+        return {"since": self._since, "sentence": alert.get("sentence")}
+
+
+async def async_add_alert_sensors(
+    hass: HomeAssistant, entry: ConfigEntry, targets: list[Target], add: AddConfigEntryEntitiesCallback
+) -> None:
+    """An AlertSensor per custom alert and camera it watches (Pro); alerts set later add or drop theirs at once."""
+    if not is_pro(hass):
+        return
+    pipeline = get_pipeline(hass)
+    await pipeline.async_load()
+    sensors: dict[tuple[str, str], AlertSensor] = {}  # (alert key, camera) -> its sensor
+
+    @callback
+    def update() -> None:
+        alerts = pipeline.alerts
+        for (key, camera), sensor in list(sensors.items()):
+            gone = not alerts.covers(key, camera) or alerts.alerts[key]["name"] != sensor.alert_name
+            if gone:
+                del sensors[(key, camera)]
+                if sensor.entity_id and er.async_get(hass).async_get(sensor.entity_id):
+                    er.async_get(hass).async_remove(sensor.entity_id)
+        new = []
+        for key, alert in alerts.alerts.items():
+            for target in targets:
+                camera = f"{target.entry_id}/{target.slug}"
+                if alerts.covers(key, camera) and (key, camera) not in sensors:
+                    sensors[(key, camera)] = AlertSensor(target, key, alert["name"])
+                    new.append(sensors[(key, camera)])
+        if new:
+            add(new)
+
+    update()
+    entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_ALERTS, update))
 
 
 class LastDetectionSensor(DetectionEntity, SensorEntity):
