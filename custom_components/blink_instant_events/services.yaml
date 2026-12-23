@@ -154,3 +154,54 @@ forget_vehicle:
         text:
 
 forget_visitors:
+
+add_alert:
+  fields:
+    name:
+      required: true
+      example: Bins at the curb
+      selector:
+        text:
+    sentence:
+      required: true
+      example: garbage bins at the curb
+      selector:
+        text:
+    instead:
+      example: "an empty curb"
+      selector:
+        text:
+          multiple: true
+    cameras:
+      selector:
+        entity:
+          integration: blink_instant_events
+          multiple: true
+    min_score:
+      default: 0.5
+      selector:
+        number:
+          min: 0.05
+          max: 0.99
+          step: 0.01
+
+remove_alert:
+  fields:
+    name:
+      required: true
+      example: Bins at the curb
+      selector:
+        text:
+
+not_this_alert:
+  fields:
+    detection:
+      required: true
+      example: 6f7258e8984760db0636dee8
+      selector:
+        text:
+    name:
+      required: true
+      example: Bins at the curb
+      selector:
+        text:

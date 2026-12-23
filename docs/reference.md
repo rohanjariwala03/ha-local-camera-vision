@@ -54,6 +54,7 @@ On every camera:
 | `binary_sensor.<camera>_vehicle`, `binary_sensor.<camera>_pet` | Cars, trucks, buses, motorcycles, bicycles; cats and dogs. |
 | `binary_sensor.<camera>_package` | Pro. A package in the picture: being delivered or left at the door (see [Packages](#packages)). |
 | `binary_sensor.<camera>_package_waiting` | Pro. On from a package showing up until a later detection on that camera shows none; `since` says when it arrived. Cameras only look after motion, so a parcel taken with no detection afterwards keeps it on until the next one. |
+| `binary_sensor.<camera>_<alert>` | Pro. One per [custom alert](#custom-alerts) and camera it watches: on while that camera's newest detections match the alert; `since` says from when. |
 | `binary_sensor.<camera>_known_vehicle` | Pro. A vehicle you named (`name_vehicle`) was recognized by its number plate; the detection's `vehicles` lists which. See [Known vehicles](#known-vehicles). |
 | `sensor.<camera>_last_detection` | "Rohan and a vehicle", with `people`, `uncertain`, `unknown_faces`, `labels`, `identity`, `matches` (similarity per name), `confidence`, `known_only`, `visitors` (Pro: `number`, `seen` in the last 30 days, `first_seen`, for each stranger in it). |
 | `image.<camera>_last_detection` | The best frame of that detection, boxes drawn. With several faces to teach, they are numbered. |
@@ -100,6 +101,9 @@ valid 24 hours, for notifications.
 | `blink_instant_events.search` | Pro. Find detections from the last `hours` (up to 7 days) by describing them: `query: a delivery person with a box`. Returns up to `limit` `results` (5 by default), best first, each with its `summary`, `camera`, `created_at`, `score` and a signed `image` link. See [Search](#search). |
 | `blink_instant_events.name_vehicle` | Admins only, Pro. Teach a number plate (`plate`, spaces and dashes don't matter) and what to call it (`name`, e.g. `Alex's car`). See [Known vehicles](#known-vehicles). |
 | `blink_instant_events.forget_vehicle` | Admins only. Stop recognizing a plate. |
+| `blink_instant_events.add_alert` | Admins only, Pro. A [custom alert](#custom-alerts): `name`, `sentence` (what the camera should see), optional `instead` (what it usually sees there instead), `cameras` (all if empty) and `min_score` (0.5). Setting an existing name replaces it. |
+| `blink_instant_events.remove_alert` | Admins only. Stop a custom alert and remove its sensors. |
+| `blink_instant_events.not_this_alert` | Admins only. A detection (`detection`) matched an alert (`name`) wrongly: its `min_score` rises just past that detection's score. |
 | `blink_instant_events.show_on_tv` | Blink: play a camera's live view on a Cast TV for `duration` seconds. |
 
 Unknown faces are never learned by themselves. Several photos from different angles and lighting help.
@@ -113,6 +117,7 @@ Ready-made automations; import one, pick your camera and phone, save.
 | Who's at the door | Pro. After a doorbell press: "Alex is at the door" on your phone with the picture, and on speakers if you pick some. **This is…** and **Not Alex** buttons, as below. | [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fwho_is_at_the_door.yaml) |
 | Package alert with picture | Pro. A package on a camera, with the picture. A package left at the door is seen again on every motion, so it alerts at most once per quiet period (2 h by default). | [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fpackage_alert.yaml) |
 | Daily digest | Pro. Once a day at the time you pick, one notification with the last 24 hours (the `digest` action). Skips quiet days unless you turn that off. | [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fdaily_digest.yaml) |
+| Custom alert with picture | Pro. A detection matching one of your [custom alerts](#custom-alerts), with the picture and a **Not this** button (`not_this_alert`). Something that stays in view is seen on every motion, so it alerts at most once per quiet period (1 h by default). | [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fcustom_alert.yaml) |
 | Package still there | Pro. A reminder when **Package waiting** has been on for a while (2 h by default). For RTSP and other Home Assistant cameras it can take a fresh look first and stay quiet if the package is gone; a Blink camera's picture is its last snapshot, so leave that empty for Blink. | [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fpackage_reminder.yaml) |
 | Person alert with picture | A person on a camera, quiet when only family. A face it doesn't know gets a **This is…** button: type a name to teach it. When it names someone, **Not Alex** tells it that face wasn't Alex. | [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fperson_alert.yaml) |
 | Blink doorbell on the TV | A doorbell press plays the live view on a Cast TV that is on. | [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fdoorbell_on_tv.yaml) |
@@ -280,6 +285,43 @@ open-image-models) and reads it (a CCT model from fast-plate-ocr, trained on pla
 - One misread character is forgiven on plates of 5 or more characters, so two of your plates that differ by
   one character are only told apart when read exactly.
 - `plate_score` and `plate_read` in the add-on options set how sure the detector and the reader must be.
+
+## Custom alerts
+
+With [Pro](../README.md#free-and-pro) and Camera Vision 0.6, describe what to look out for in plain words:
+
+```yaml
+action: blink_instant_events.add_alert
+data:
+  name: Bins at the curb
+  sentence: garbage bins at the curb
+  instead: an empty curb        # optional: what it usually sees there
+  cameras: camera.driveway      # optional: all cameras if left out
+```
+
+Every camera it watches gets `binary_sensor.<camera>_bins_at_the_curb`, on while that camera's newest detections
+match, and a matching detection's event and sensors list it in `alerts`. The **Custom alert with picture**
+blueprint sends it to your phone. Nothing new runs per picture: each detection already has a CLIP vector (for
+[search](#search)), and comparing it with an alert takes well under a millisecond.
+
+A detection matches when CLIP finds your sentence likelier than its rivals: your `instead` sentences and a few
+plain scene descriptions ("a driveway", "a front door", "a street"...). On a real driveway at night, "a white
+pickup truck" scored 0.70 with one parked across the street, a delivery photo scored 1.00 for "a package at the
+door", and most misses stayed under 0.15. One didn't: "the garage door is open" scored 0.66 on that same
+driveway, which is what **Not this** is for.
+
+- **Describe the whole scene, not a detail.** CLIP judges the picture (or the camera's [zone](#detection-zones))
+  as a whole: bins, an open gate, snow, a ladder against the wall work; "a red hat" far away doesn't. A zone
+  around the spot (the curb, the gate) makes it much surer.
+- **Add what it usually sees instead.** "an empty curb" for bins, "a person carrying a box" for "a person
+  carrying a ladder": it can drop a near miss from 0.33 to 0.002.
+- **Wrong match?** Tap **Not this** on the alert (or call `not_this_alert`): the alert's `min_score` rises just
+  past that picture's score, so pictures like it stop matching. Raising `min_score` by hand does the same for
+  all of them.
+- People, vehicles, pets and packages have their own sensors; an alert like "a person" competes with "a person"
+  in the scene descriptions and is better left to them.
+- It looks after motion, like the rest of smart detection: bins put out with no detection afterwards show up
+  with the next one.
 
 ## Raspberry Pi 5
 

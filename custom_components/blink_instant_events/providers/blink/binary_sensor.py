@@ -16,7 +16,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
-from ...ai.entities import detection_binary_sensors
+from ...ai.entities import async_add_alert_sensors, detection_binary_sensors
 from ...const import EVENT_MOTION, MOTION_RESET_SECONDS, SIGNAL_CONNECTION, SIGNAL_EVENT
 from . import BlinkInstantConfigEntry
 from .coordinator import BlinkCoordinator
@@ -42,6 +42,8 @@ async def async_setup_entry(
         entities += detection_binary_sensors(hass, detection_target(entry.entry_id, cam))
     entities += [BlinkSyncConnected(coordinator, sync, "connection") for sync in coordinator.syncs().values()]
     async_add_entities(entities)
+    targets = [detection_target(entry.entry_id, cam) for cam in coordinator.blink.cameras.values()]
+    await async_add_alert_sensors(hass, entry, targets, async_add_entities)
 
 
 class BlinkPushConnected(BinarySensorEntity):

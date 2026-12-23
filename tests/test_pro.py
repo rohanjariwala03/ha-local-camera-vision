@@ -182,6 +182,9 @@ async def test_free_install(
     with pytest.raises(ServiceValidationError) as err:
         await hass.services.async_call(DOMAIN, "name_vehicle", {"plate": "AB1", "name": "Car"}, blocking=True)
     assert err.value.translation_key == "pro_vehicles"
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(DOMAIN, "add_alert", {"name": "Bins", "sentence": "bins"}, blocking=True)
+    assert err.value.translation_key == "pro_alerts"
     hass.states.async_set("camera.porch", "idle")
     with patch(
         "custom_components.blink_instant_events.ai.services.async_get_image",

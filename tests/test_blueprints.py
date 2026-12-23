@@ -231,3 +231,28 @@ async def test_doorbell_on_tv(hass: HomeAssistant) -> None:
     assert [call.data for call in show] == [
         {"camera": "camera.front_door", "media_player": "media_player.tv", "duration": 60}
     ]
+
+
+async def test_custom_alert(hass: HomeAssistant, phone: str) -> None:
+    """A detection matching the alert notifies with the picture; "Not this" corrects the alert."""
+    notify = async_mock_service(hass, "notify", "mobile_app_phone")
+    not_this = async_mock_service(hass, "blink_instant_events", "not_this_alert", response={"min_score": 0.71})
+    for camera in ("event.drive", "event.porch"):
+        hass.states.async_set(camera, "2026-11-11T11:00:00")
+    await automation(
+        hass, "custom_alert.yaml", {"cameras": ["event.drive", "event.porch"], "alert": "Bins out", "phone": phone}
+    )
+    base = {"event_type": "detection", "camera": "Drive", "image": "/api/x.jpg", "summary": "Nothing found"}
+    fire(hass, "event.drive", **base, alerts=["Ladder"])
+    await hass.async_block_till_done()
+    assert not notify
+
+    detection = "d" * 24
+    fire(hass, "event.drive", **base, alerts=["Bins out"], detection_id=detection, x=1)
+    await answered(hass, notify)
+    assert (notify[0].data["title"], notify[0].data["data"]["image"]) == ("Drive: Bins out", "/api/x.jpg")
+    [button] = notify[0].data["data"]["actions"]
+    hass.bus.async_fire("mobile_app_notification_action", {"action": button["action"]})
+    await hass.async_block_till_done()
+    assert [call.data for call in not_this] == [{"name": "Bins out", "detection": detection}]
+    assert notify[1].data["message"] == "Noted: Bins out now needs a score of 0.71."

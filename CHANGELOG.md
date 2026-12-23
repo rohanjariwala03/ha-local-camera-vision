@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.14.0
+
+- **Custom alerts in plain words** (Pro). Describe what to look out for, such as "garbage bins at the curb",
+  "the garage door is open" or "a ladder against the house", with the new `add_alert` action; every camera it
+  watches gets a sensor that is on while the newest detections match, and matching detections list it in
+  `alerts`. The new **Custom alert with picture** blueprint sends it to your phone with a **Not this** button,
+  which raises that alert's bar just past the wrong picture (`not_this_alert`). It reuses the CLIP vector each
+  detection already has for search, so nothing new runs per picture. A match is judged against the alert's
+  own "instead" sentences and a few plain scene descriptions, which separates matches (0.7-1.0 on real
+  pictures) from most misses (under 0.15) far better than a bare similarity score. Needs Camera Vision 0.6. See
+  [Custom alerts](docs/reference.md#custom-alerts).
+
 ## 0.13.0
 
 Four new Pro features. Search and known vehicles need Camera Vision 0.6.0 (0.6.1 for zones, below), which adds CLIP's text half (4-bit,

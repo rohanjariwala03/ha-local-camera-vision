@@ -499,6 +499,56 @@
           "description": "The plate to forget."
         }
       }
+    },
+    "add_alert": {
+      "name": "Add a custom alert",
+      "description": "Describe something in plain words (“garbage bins at the curb”, “the garage door is open”); detections that show it turn on a sensor per camera and carry the alert's name. Works best for things that fill a good part of the picture or the camera's zone. Pro, with Camera Vision 0.6 or later.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "What the alert and its sensors are called, e.g. Bins at the curb. Setting an existing name replaces that alert."
+        },
+        "sentence": {
+          "name": "Sentence",
+          "description": "What the camera should see, e.g. garbage bins at the curb."
+        },
+        "instead": {
+          "name": "Instead",
+          "description": "What it usually sees there instead, e.g. an empty curb. Optional, up to 5; makes the alert surer."
+        },
+        "cameras": {
+          "name": "Cameras",
+          "description": "Which cameras (any of their entities). Empty for all of them."
+        },
+        "min_score": {
+          "name": "Minimum score",
+          "description": "How sure CLIP must be, 0.05-0.99 (0.5 by default). Higher for fewer false alerts."
+        }
+      }
+    },
+    "remove_alert": {
+      "name": "Remove a custom alert",
+      "description": "Stop a custom alert and remove its sensors.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "The alert's name."
+        }
+      }
+    },
+    "not_this_alert": {
+      "name": "Not this (custom alert)",
+      "description": "A detection matched an alert wrongly: raise that alert's minimum score just past it, so pictures like it stop matching.",
+      "fields": {
+        "detection": {
+          "name": "Detection",
+          "description": "The detection's id (detection_id in the event or the sensors)."
+        },
+        "name": {
+          "name": "Name",
+          "description": "The alert's name."
+        }
+      }
     }
   },
   "issues": {
@@ -535,6 +585,9 @@
     },
     "pro_vehicles": {
       "message": "Known vehicles are part of Pro ($10 once: {url})."
+    },
+    "pro_alerts": {
+      "message": "Custom alerts are part of Pro ($10 once: {url})."
     }
   }
 }

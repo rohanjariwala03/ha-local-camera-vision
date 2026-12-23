@@ -23,17 +23,19 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util, slugify
 from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 
-from ..const import CONF_CAMERA, DOMAIN, PRO_URL
+from ..const import CONF_CAMERA, DOMAIN, PRO_URL, SIGNAL_ALERTS, SIGNAL_DETECTION
 from ..pro import is_pro
 from ..providers.base import Source
+from .alerts import MIN_SCORE as ALERT_SCORE, SCENES, rivals
 from .digest import digest
 from .pipeline import API, IMAGE_TTL, KEEP, detection_key, get_pipeline
 from .plates import normalize
-from .search import MIN_SCORE, rank, unpack
+from .search import MIN_SCORE, pack, rank, unpack
 from .views import MAX_PHOTO, needs_pro_to_add
 
 DETECTION = vol.Match(r"^[0-9a-f]{24}$")  # detection ids are 24 hex characters; nothing else may reach a file path
@@ -90,6 +92,19 @@ SEARCH = vol.Schema(
         vol.Optional("min_score", default=MIN_SCORE): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
     }
 )
+SENTENCE = vol.All(cv.string, vol.Length(min=1, max=200))
+ALERT_NAME = vol.All(cv.string, vol.Length(min=1, max=40))
+ALERT = vol.Schema(
+    {
+        vol.Required("name"): ALERT_NAME,
+        vol.Required("sentence"): SENTENCE,
+        vol.Optional("instead", default=[]): vol.All(cv.ensure_list, [SENTENCE], vol.Length(max=5)),
+        vol.Optional("cameras", default=[]): cv.entity_ids,
+        vol.Optional("min_score", default=ALERT_SCORE): vol.All(vol.Coerce(float), vol.Range(min=0.05, max=0.99)),
+    }
+)
+ALERT_ONLY = vol.Schema({vol.Required("name"): ALERT_NAME})
+NOT_THIS_ALERT = vol.Schema({vol.Required("detection"): DETECTION, vol.Required("name"): ALERT_NAME})
 DIGEST = vol.Schema(
     {vol.Optional("hours", default=24): vol.All(vol.Coerce(float), vol.Range(min=1, max=KEEP.days * 24))}
 )
@@ -291,6 +306,72 @@ def async_setup_services(hass: HomeAssistant) -> None:
         pipeline.vehicles.set(call.data["plate"], None)
         return {"vehicles": pipeline.vehicles.listing()}
 
+    def _alert_key(name: str) -> str:
+        if not any(char.isalnum() for char in name):
+            raise ServiceValidationError(f"{name!r} needs letters or digits to be an alert's name")
+        return slugify(name)
+
+    async def _text(sentence: str) -> list[float]:
+        return unpack((await _vision(hass, "POST", "/text", json.dumps({"text": sentence}).encode()))["clip"])
+
+    async def add_alert(call: ServiceCall) -> ServiceResponse:
+        if not is_pro(hass):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="pro_alerts", translation_placeholders={"url": PRO_URL}
+            )
+        key = _alert_key(call.data["name"])
+        cameras = [f"{s.entry_id}/{s.slug}" for s in (_camera_source(hass, e) for e in call.data["cameras"])]
+        pipeline = get_pipeline(hass)
+        await pipeline.async_load()
+        sentence = await _text(call.data["sentence"])
+        instead = [await _text(other) for other in call.data["instead"]]
+        scenes = rivals(sentence, [await _text(scene) for scene in SCENES])
+        pipeline.alerts.set(
+            key,
+            {
+                "name": call.data["name"],
+                "sentence": call.data["sentence"],
+                "instead": call.data["instead"],
+                "cameras": cameras,
+                "min_score": call.data["min_score"],
+                "vectors": [pack(vector) for vector in (sentence, *instead, *scenes)],
+            },
+        )
+        async_dispatcher_send(hass, SIGNAL_ALERTS)
+        return {"alerts": pipeline.alerts.listing()}
+
+    async def remove_alert(call: ServiceCall) -> ServiceResponse:
+        pipeline = get_pipeline(hass)
+        await pipeline.async_load()
+        pipeline.alerts.set(_alert_key(call.data["name"]), None)
+        async_dispatcher_send(hass, SIGNAL_ALERTS)
+        return {"alerts": pipeline.alerts.listing()}
+
+    async def not_this_alert(call: ServiceCall) -> ServiceResponse:
+        pipeline = get_pipeline(hass)
+        await pipeline.async_load()
+        detection, key = call.data["detection"], _alert_key(call.data["name"])
+        row = pipeline.rows.get(detection)
+        alert = pipeline.alerts.alerts.get(key)
+        if row is None or alert is None or alert["name"] not in (row.get("alerts") or []) or not row.get("clip"):
+            raise ServiceValidationError(
+                f"Detection {detection} didn't match an alert called {call.data['name']} (or is older than 7 days)"
+            )
+        min_score = pipeline.alerts.not_this(key, unpack(row["clip"]))
+        row["alerts"] = [name for name in row["alerts"] if name != alert["name"]]
+        pipeline.save_rows()
+        async_dispatcher_send(hass, SIGNAL_DETECTION.format(row["entry_id"]), row["slug"])
+        return {"name": alert["name"], "min_score": min_score}
+
+    async_register_admin_service(
+        hass, DOMAIN, "add_alert", add_alert, ALERT, supports_response=SupportsResponse.OPTIONAL
+    )
+    async_register_admin_service(
+        hass, DOMAIN, "remove_alert", remove_alert, ALERT_ONLY, supports_response=SupportsResponse.OPTIONAL
+    )
+    async_register_admin_service(
+        hass, DOMAIN, "not_this_alert", not_this_alert, NOT_THIS_ALERT, supports_response=SupportsResponse.OPTIONAL
+    )
     async_register_admin_service(
         hass, DOMAIN, "name_vehicle", name_vehicle, VEHICLE, supports_response=SupportsResponse.OPTIONAL
     )
