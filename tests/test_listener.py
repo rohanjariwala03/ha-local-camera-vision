@@ -49,6 +49,7 @@ async def test_reconnect_with_backoff(
     await listener._async_check()  # inside backoff window: no new attempt
     assert client.checkin_or_register.await_count == 1
 
+    client.run_state = FcmPushClientRunState.CREATED  # the replacement never started: still to be replaced
     listener._next_try = 0
     client.checkin_or_register = AsyncMock(return_value="new-token")
     await listener._async_check()

@@ -12,6 +12,13 @@
   pictures) from most misses (under 0.15) far better than a bare similarity score. Needs Camera Vision 0.6. See
   [Custom alerts](docs/reference.md#custom-alerts).
 
+Fixed:
+
+- **Instant events could stop for good after a network outage.** When the push connection dropped and the
+  reconnect then failed (no DNS or internet yet), it logged "retry in 120s" and never tried again: the
+  half-made client was taken for a live one. Push connection stayed off and Blink motion reached neither
+  Home Assistant nor the phone until a restart. It now keeps retrying, up to every 10 minutes.
+
 ## 0.13.0
 
 Four new Pro features. Search and known vehicles need Camera Vision 0.6.0 (0.6.1 for zones, below), which adds CLIP's text half (4-bit,

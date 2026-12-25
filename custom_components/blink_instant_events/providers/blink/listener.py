@@ -193,7 +193,9 @@ class BlinkPushListener:
             if time.monotonic() < self._next_try:
                 return
             try:
-                if self._client and self._client.run_state not in DEAD_STATES:
+                # A client counts once associated: one whose check-in failed never started (CREATED), and
+                # would otherwise be taken for alive and never replaced.
+                if self._client and self._associated_at and self._client.run_state not in DEAD_STATES:
                     if time.monotonic() - self._associated_at > REASSOCIATE_SECONDS:
                         await self.account.async_associate(self._client.credentials["fcm"]["registration"]["token"])
                         self._associated_at = time.monotonic()
