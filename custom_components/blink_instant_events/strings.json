@@ -437,6 +437,10 @@
         "zone": {
           "name": "Zone",
           "description": "At least 3 corners as [x, y] in percent of the picture, from its top left: [[0, 40], [100, 40], [100, 100], [0, 100]] is the lower 60 %."
+        },
+        "alert_only": {
+          "name": "Alerts only",
+          "description": "Keep detecting in the whole picture; the zone only decides each detection's in_zone, and the person alert blueprint then notifies only for people inside it. Packages, search and custom alerts still look only inside the zone."
         }
       }
     },

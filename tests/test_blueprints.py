@@ -128,6 +128,9 @@ async def test_person_alert_teaches_on_reply(hass: HomeAssistant, phone: str) ->
     fire(hass, "event.porch", **base, known_only=True, summary="Rohan")
     await hass.async_block_till_done()
     assert not notify
+    fire(hass, "event.porch", **base, known_only=False, summary="An unknown person", in_zone=False)  # the street
+    await hass.async_block_till_done()
+    assert not notify
 
     detection = "a" * 24
     fire(

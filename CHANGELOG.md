@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.1
+
+- **Zones for alerts only** (issue #66). `set_zone` takes `alert_only: true`: detection, faces and recording
+  keep the whole picture, and the zone only decides each detection's new `in_zone` attribute (a person,
+  vehicle, animal or face inside it). The **Person alert** blueprint notifies only when it's true, so a camera
+  that sees the street can still recognize passers-by but only alert when someone comes up your drive.
+  Every detection on a camera with a zone now carries `in_zone`; without a zone it's empty.
+
 ## 0.14.0
 
 - **Custom alerts in plain words** (Pro). Describe what to look out for, such as "garbage bins at the curb",
