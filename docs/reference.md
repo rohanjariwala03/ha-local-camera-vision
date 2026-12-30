@@ -83,7 +83,8 @@ The automation editor offers device triggers **Motion detected**, **Doorbell pre
 Every `detection` event carries `summary`, `people`, `uncertain`, `unknown_faces`, `labels`, `identity`
 (`known`/`uncertain`/`unknown`/none), `matches`, `confidence`, `known_only`, `faces_to_teach` (unknown or
 uncertain faces `enroll_face` can learn from it; 0 without Pro), `detection_id`, `doorbell` and
-`at_the_door` (below; Pro, else none),
+`at_the_door` (below; Pro, else none), `in_zone` (whether anything stood in the camera's
+[zone](#detection-zones); none without one),
 `provider`, `source` (`local`/`cloud`), `timestamp`, and `image`: a signed link to the annotated frame,
 valid 24 hours, for notifications.
 
@@ -204,6 +205,20 @@ data:
 The zone is outlined in cyan on every detection picture after that, so check `image.<camera>_last_detection`
 and adjust. Run it without `zone` to go back to the whole picture. Zones don't change when Blink records or
 alerts; they only change what the detection reports, `process_snapshot` included.
+
+**Alerts only.** To keep detecting in the whole picture (people on the street still recognized and
+recorded) but be alerted only for your drive, add `alert_only: true`. Nothing is dropped then; each
+detection's `in_zone` says whether a person, vehicle, animal or face stood inside, and the **Person alert**
+blueprint notifies only when it did. Use `in_zone` as a condition in your own automations the same way.
+Packages, search and custom alerts still look only inside the zone.
+
+```yaml
+action: blink_instant_events.set_zone
+data:
+  camera: camera.driveway
+  zone: [[0, 55], [60, 55], [60, 100], [0, 100]]
+  alert_only: true
+```
 
 ## Smart detection on Blink cameras
 

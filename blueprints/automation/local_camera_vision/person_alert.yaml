@@ -62,6 +62,7 @@ variables:
 conditions:
   - "{{ seen.event_type == 'detection' and 'person' in seen.labels }}"
   - "{{ not (quiet_for_family and seen.known_only) }}"
+  - "{{ seen.in_zone is not false }}"  # a zone set with alert_only: only people inside it
 
 actions:
   - action: "{{ notify }}"

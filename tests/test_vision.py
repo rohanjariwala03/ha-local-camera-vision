@@ -17,6 +17,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.blink_instant_events.ai.pipeline import (
+    anything_in_zone,
     at_the_door,
     best_frame,
     drop_parked,
@@ -536,6 +537,8 @@ def test_zone() -> None:
         },
         {"faces": [{"box": [1, 1, 5, 5]}], "objects": []},  # no frame size (old add-on): left alone
     ]
+    assert anything_in_zone(frames[:1], lower) and anything_in_zone(frames[1:], lower)
+    assert not anything_in_zone(frames[:1], [(0.9, 0.0), (1.0, 0.0), (1.0, 0.05)])
     keep_in_zone(frames, lower)
     assert [face["box"] for face in frames[0]["faces"]] == [[500, 700, 50, 50]]
     assert [obj["label"] for obj in frames[0]["objects"]] == ["person"]
@@ -581,6 +584,7 @@ async def test_zone_and_wrong_person(
     assert vision.pipeline.zones == {f"{config_entry.entry_id}/backyard": [(0, 0.4), (1, 0.4), (1, 1), (0, 1)]}
     row = await vision.pipeline.async_analyze(source, "b" * 24, [picture.getvalue()], dt_util.utcnow())
     assert row["summary"] == "Rohan"  # the car in the street is gone
+    assert row["in_zone"] is True
     analyze = next(call for call in reversed(aioclient_mock.mock_calls) if call[1].path == "/analyze")
     assert analyze[1].query["zone"] == "0.0000,0.4000,1.0000,0.4000,1.0000,1.0000,0.0000,1.0000"  # CLIP: inside only
 
@@ -604,5 +608,29 @@ async def test_zone_and_wrong_person(
         )
     with pytest.raises(Exception, match="not a camera"):
         await hass.services.async_call("blink_instant_events", "set_zone", {"camera": "sensor.nothing"}, blocking=True)
+    # Alerts only: nothing is dropped; in_zone says whether anything stood in the zone.
+    camera = f"{config_entry.entry_id}/backyard"
+    for zone, expected in ((lower, True), ([[90, 0], [100, 0], [100, 5]], False)):
+        await hass.services.async_call(
+            "blink_instant_events",
+            "set_zone",
+            {"camera": "camera.backyard", "zone": zone, "alert_only": True},
+            blocking=True,
+        )
+        row = await vision.pipeline.async_analyze(
+            source, "c" * 24, [picture.getvalue()], dt_util.utcnow(), drop_parked_vehicles=False
+        )
+        assert (row["summary"], row["in_zone"]) == ("Rohan and a vehicle", expected)
+    assert vision.pipeline._zones_data()[camera] == {
+        "points": [[0.9, 0.0], [1.0, 0.0], [1.0, 0.05]],
+        "alert_only": True,
+    }
+    await hass.services.async_call(
+        "blink_instant_events", "set_zone", {"camera": "camera.backyard", "zone": lower}, blocking=True
+    )
+    assert camera not in vision.pipeline.alert_only
+
     await hass.services.async_call("blink_instant_events", "set_zone", {"camera": "camera.backyard"}, blocking=True)
     assert vision.pipeline.zones == {}
+    row = await vision.pipeline.async_analyze(source, "d" * 24, [picture.getvalue()], dt_util.utcnow())
+    assert row["in_zone"] is None

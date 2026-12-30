@@ -68,6 +68,7 @@ ZONE = vol.Schema(
         vol.Optional("zone", default=[]): vol.All(
             cv.ensure_list, [vol.ExactSequence([PERCENT, PERCENT])], vol.Length(max=50), _polygon
         ),
+        vol.Optional("alert_only", default=False): cv.boolean,
     }
 )
 SNAPSHOT = vol.Schema({vol.Required("camera"): cv.entity_domain("camera")})
@@ -214,7 +215,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         pipeline = get_pipeline(hass)
         await pipeline.async_load()
         zone = [(x / 100, y / 100) for x, y in call.data["zone"]]
-        pipeline.set_zone(f"{source.entry_id}/{source.slug}", zone or None)
+        pipeline.set_zone(f"{source.entry_id}/{source.slug}", zone or None, call.data["alert_only"])
 
     async def process_snapshot(call: ServiceCall) -> ServiceResponse:
         camera = call.data["camera"]

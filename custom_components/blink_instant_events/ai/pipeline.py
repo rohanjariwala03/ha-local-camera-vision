@@ -269,6 +269,17 @@ def keep_in_zone(frames: list[dict[str, Any]], zone: Zone) -> None:
         frame["faces"] = [face for face in frame["faces"] if _in_zone(face["box"], frame, zone, bottom=False)]
 
 
+def anything_in_zone(frames: list[dict[str, Any]], zone: Zone) -> bool:
+    """Whether any object stands (bottom middle) or any face is (middle) in the zone, in any frame."""
+    return any(
+        any(_in_zone(o["box"], frame, zone, bottom=True) for o in frame["objects"])
+        or any(_in_zone(f["box"], frame, zone, bottom=False) for f in frame["faces"])
+        if frame.get("width") and frame.get("height")
+        else frame["objects"] or frame["faces"]  # no frame size to measure against: count it
+        for frame in frames
+    )
+
+
 def best_frame(frames: list[dict[str, Any]]) -> int:
     """The frame that shows the most: the most faces, then the biggest ones, then people, then anything."""
 
@@ -408,7 +419,8 @@ class Pipeline:
         self.root = Path(hass.config.cache_path(DOMAIN, "detections"))
         self._store: Store[list[dict[str, Any]]] = Store(hass, 1, f"{DOMAIN}.detections")
         self.zones: dict[str, Zone] = {}  # camera ("<entry id>/<slug>") -> where detections count
-        self._zones: Store[dict[str, list[list[float]]]] = Store(hass, 1, f"{DOMAIN}.zones")
+        self.alert_only: set[str] = set()  # cameras whose zone only decides in_zone; nothing is dropped
+        self._zones: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.zones")
         self.visitors = Visitors(hass)
         self.vehicles = Vehicles(hass)
         self.alerts = Alerts(hass)
@@ -435,15 +447,34 @@ class Pipeline:
             await self.visitors.async_load()
             await self.vehicles.async_load()
             await self.alerts.async_load()
-            self.zones = {camera: [(x, y) for x, y in points] for camera, points in zones.items()}
+            # A zone is its points, or {"points", "alert_only"} for one that only sets in_zone.
+            for camera, saved in zones.items():
+                points = saved["points"] if isinstance(saved, dict) else saved
+                self.zones[camera] = [(x, y) for x, y in points]
+                if isinstance(saved, dict) and saved.get("alert_only"):
+                    self.alert_only.add(camera)
 
-    def set_zone(self, camera: str, zone: Zone | None) -> None:
-        """Where detections count on this camera ("<entry id>/<slug>"); None for the whole picture."""
+    def set_zone(self, camera: str, zone: Zone | None, alert_only: bool = False) -> None:
+        """Where detections count on this camera ("<entry id>/<slug>"); None for the whole picture.
+
+        With alert_only nothing outside is dropped: the zone only decides each detection's in_zone.
+        """
+        self.alert_only.discard(camera)
         if zone:
             self.zones[camera] = zone
+            if alert_only:
+                self.alert_only.add(camera)
         else:
             self.zones.pop(camera, None)
-        self._zones.async_delay_save(lambda: {k: [list(p) for p in v] for k, v in self.zones.items()}, 1)
+        self._zones.async_delay_save(self._zones_data, 1)
+
+    def _zones_data(self) -> dict[str, Any]:
+        return {
+            camera: {"points": [list(p) for p in zone], "alert_only": True}
+            if camera in self.alert_only
+            else [list(p) for p in zone]
+            for camera, zone in self.zones.items()
+        }
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.token}"} if self.token else {}
@@ -555,12 +586,13 @@ class Pipeline:
                     resp.raise_for_status()
                     frames.append(await resp.json())
             vectors = [frame.pop("clip") for frame in frames if "clip" in frame]
-            if zone:
+            if zone and camera not in self.alert_only:
                 keep_in_zone(frames, zone)
             seen = vehicle_boxes(frames)
             if drop_parked_vehicles:
                 drop_parked(frames, self.parked.get(camera, []))
             self.parked[camera] = seen
+            in_zone = anything_in_zone(frames, zone) if zone else None
             readings = [o["plate"]["text"] for frame in frames for o in frame["objects"] if o.get("plate")]
             known_vehicles = matches(readings, self.vehicles.plates) if pro else []
             best = best_frame(frames)
@@ -598,6 +630,7 @@ class Pipeline:
             # Teaching from a detection and the doorbell sentence are Pro; 0 also hides the alerts' "This is…".
             "faces_to_teach": len(faces) if pro else 0,
             "doorbell": doorbell,
+            "in_zone": in_zone,  # None without a zone
             "clip": mean_vector(vectors),  # for search (Pro); not in events or attributes
         }
         row["alerts"] = self.alerts.check(row["clip"], camera) if pro and row["clip"] else []
@@ -711,6 +744,7 @@ PUBLIC = (
     "at_the_door",
     "vehicles",
     "alerts",
+    "in_zone",
 )
 
 
