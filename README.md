@@ -104,6 +104,17 @@ Assistant may add the area to the name (`camera.cameras_outdoor`), so check your
 Everything for your cameras is free, Blink included. Pro is $10 once, on [Gumroad](https://rohanjariwala.gumroad.com/l/local-camera-vision-pro), and adds the
 extras on top of smart detection.
 
+<table>
+<tr>
+<td><img src="docs/media/custom-alert.gif" alt="Adding a custom alert, Car in driveway, in Home Assistant's Actions tab, then its notification with the night snapshot of the driveway and a Not this button." width="320"></td>
+<td><img src="docs/media/package-alert.gif" alt="A delivery person with a box at the door: Camera Vision marks a person, an unknown face and a package, and the phone gets a package notification with the picture." width="320"></td>
+</tr>
+<tr>
+<td>Custom alerts in plain words. The form is a real screen recording; the notifications are mock-ups around a real snapshot from my camera.</td>
+<td>Package alerts. A stock photo (RDNE Stock project, Pexels) and a mock-up notification.</td>
+</tr>
+</table>
+
 | Free | Pro |
 | --- | --- |
 | RTSP, ONVIF and Home Assistant cameras; Blink (instant events, live view, arming, clips, archive, `show_on_tv`) | |
@@ -150,9 +161,6 @@ Worth knowing before you rely on it:
 - **Blink without a subscription is slower.** With no clips to read, it opens live view after motion,
   which starts about 5 seconds late. Someone walking past quickly can be gone by then. Every look also
   wakes the camera and costs battery.
-- **Few real cameras tested so far.** RTSP has been tested against a synthetic stream, not yet against
-  real camera brands. Raspberry Pi 5 speed hasn't been measured yet. Please open an issue with
-  what works and what doesn't.
 - **Package detection looks at the whole frame** (or the camera's zone). A small parcel far from a
   wide-angle camera can be missed, and something box-shaped that is always there (a utility box, a bin)
   can look like a package: give that camera a zone that leaves it out. It works best on a doorbell. It
