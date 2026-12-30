@@ -161,9 +161,8 @@ Worth knowing before you rely on it:
 - **Blink without a subscription is slower.** With no clips to read, it opens live view after motion,
   which starts about 5 seconds late. Someone walking past quickly can be gone by then. Every look also
   wakes the camera and costs battery.
-- **Few real cameras tested so far.** RTSP has been tested against a synthetic stream, not yet against
-  real camera brands. Raspberry Pi 5 speed hasn't been measured yet. Please open an issue with
-  what works and what doesn't.
+- **Raspberry Pi 5 speed hasn't been measured yet.** Please open an issue with what works and what
+  doesn't.
 - **Package detection looks at the whole frame** (or the camera's zone). A small parcel far from a
   wide-angle camera can be missed, and something box-shaped that is always there (a utility box, a bin)
   can look like a package: give that camera a zone that leaves it out. It works best on a doorbell. It
