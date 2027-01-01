@@ -399,6 +399,12 @@ an add-on. What matters for speed:
   (faces 18 ms, objects 121 ms), and package detection (Pro) adds about 30 ms; a Pi 5 has not been
   measured yet and will be slower. Multiply by the
   frames per detection to get the delay before a notification.
+- **A smaller `detect_size` is the cheapest speed-up.** This Camera Vision option (0.7.0 or later; Settings → Add-ons →
+  Camera Vision → Configuration) is the side in pixels that people, vehicles and animals are looked for at: 640
+  by default. On an M-series Mac, finding objects takes 106 ms at 640, 54 ms at 416 and 36 ms at 320. A person
+  near the door was found at all three sizes (0.93, 0.93, 0.88). On a night driveway picture, 640 found 10 cars,
+  416 found 7 and 320 found 4: it's the small, far-away ones that go. Try 416 on a Pi for a doorbell or
+  porch camera. The benchmark prints each size's time and count on your own picture.
 - **Detection accelerators** are not supported yet. Hailo (AI HAT+) is the realistic option for a Pi 5, if the
   benchmark shows the CPU is too slow; Coral's Python library is unmaintained. None is required.
 

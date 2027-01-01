@@ -77,6 +77,9 @@ SETTINGS: dict[str, float] = {
     "package_score": 0.5,  # CLIP's likelihood (0-1) that the picture shows a package
     "plate_score": 0.5,  # the plate detector's confidence
     "plate_read": 0.6,  # the reader's least sure character must be at least this sure
+    # YOLOX's input side in px (320-640, a multiple of 32): 416 is about twice as fast as 640 and 320 three
+    # times, but small things far away (a car across the street) start to be missed.
+    "detect_size": 640,
 }
 PROMPTS = Path(os.environ.get("PROMPTS", Path(__file__).with_name("prompts.json")))
 CLIP_SIZE = 224
@@ -84,7 +87,7 @@ CLIP_MEAN = np.array([0.48145466, 0.4578275, 0.40821073], np.float32)
 CLIP_STD = np.array([0.26862954, 0.26130258, 0.27577711], np.float32)
 CLIP_SCALE = 100.0  # CLIP's learned logit scale
 NMS = 0.5
-SIZE = 640
+SIZE = 640  # YOLOX's input side; load_models sets it from detect_size
 PLATE_SIZE = 384  # the plate detector's input
 PLATE_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_"  # "_" pads plates shorter than its 10 slots
 PLATE_VEHICLES = 3  # the biggest vehicles in a frame get their plate read
@@ -176,19 +179,14 @@ def announce() -> None:
 def load_models() -> None:
     """The four networks, YOLOX's anchor grid and CLIP's prompts."""
     global detector, recognizer, yolox, clip, clip_text, tokenizer, prompt_vectors, package_prompts, GRID, STRIDE  # noqa: PLW0603
-    global plate_detector, plate_reader  # noqa: PLW0603
+    global plate_detector, plate_reader, SIZE  # noqa: PLW0603
     detector = cv2.FaceDetectorYN.create(
         str(MODELS / "face_detection_yunet_2023mar.onnx"), "", (320, 320), SETTINGS["face_score"], 0.3, 5000
     )
     recognizer = cv2.FaceRecognizerSF.create(str(MODELS / "face_recognition_sface_2021dec.onnx"), "")
     yolox = cv2.dnn.readNet(str(MODELS / "object_detection_yolox_2022nov.onnx"))
-    grids, strides = [], []
-    for stride in (8, 16, 32):
-        side = SIZE // stride
-        xs, ys = np.meshgrid(np.arange(side), np.arange(side))
-        grids.append(np.stack((xs, ys), 2).reshape(-1, 2))
-        strides.append(np.full((side * side, 1), stride))
-    GRID, STRIDE = np.concatenate(grids), np.concatenate(strides)
+    SIZE = detect_size()
+    GRID, STRIDE = anchor_grid(SIZE)
     options = onnxruntime.SessionOptions()
     options.intra_op_num_threads = 2  # like OpenCV's nets: leave Home Assistant room on a small box
     clip = onnxruntime.InferenceSession(
@@ -210,6 +208,22 @@ def load_models() -> None:
         plate_reader = onnxruntime.InferenceSession(
             str(MODELS / "cct_s_v2_global.onnx"), options, providers=["CPUExecutionProvider"]
         )
+
+
+def detect_size() -> int:
+    """detect_size as YOLOX takes it: 320 to 640, rounded down to a multiple of its largest stride."""
+    return max(320, min(640, int(SETTINGS["detect_size"]) // 32 * 32))
+
+
+def anchor_grid(size: int) -> tuple[np.ndarray, np.ndarray]:
+    """YOLOX's cell positions and strides for a square input of this side, in the order of its outputs."""
+    grids, strides = [], []
+    for stride in (8, 16, 32):
+        side = size // stride
+        xs, ys = np.meshgrid(np.arange(side), np.arange(side))
+        grids.append(np.stack((xs, ys), 2).reshape(-1, 2))
+        strides.append(np.full((side * side, 1), stride))
+    return np.concatenate(grids), np.concatenate(strides)
 
 
 def load_people() -> None:

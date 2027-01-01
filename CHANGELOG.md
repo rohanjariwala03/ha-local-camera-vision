@@ -1,5 +1,12 @@
 # Changelog
 
+## Camera Vision 0.7.0
+
+- **Faster detection on small machines.** The new add-on option `detect_size` (320 to 640, 640 by default) is the
+  side people, vehicles and animals are looked for at. On an M-series Mac, finding objects takes 106 ms at 640,
+  54 ms at 416 and 36 ms at 320. Near people are still found at 320; small, far-away things are missed sooner. The
+  benchmark now prints each size's time and count on your own picture. The integration needs no update.
+
 ## 0.15.0
 
 - **Camera Vision card.** A dashboard card with the newest detections and their pictures, served by the
