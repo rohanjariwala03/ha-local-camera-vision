@@ -259,3 +259,27 @@ async def test_custom_alert(hass: HomeAssistant, phone: str) -> None:
     await hass.async_block_till_done()
     assert [call.data for call in not_this] == [{"name": "Bins out", "detection": detection}]
     assert notify[1].data["message"] == "Noted: Bins out now needs a score of 0.71."
+
+
+async def test_lingering(hass: HomeAssistant, phone: str) -> None:
+    """Someone in view long enough notifies once per stay."""
+    notify = async_mock_service(hass, "notify", "mobile_app_phone")
+    hass.states.async_set("event.porch", "2026-11-11T11:00:00")
+    await automation(hass, "lingering.yaml", {"cameras": ["event.porch"], "minutes": 2, "phone": phone})
+    since = (dt_util.utcnow() - timedelta(minutes=3)).isoformat()
+    base = {"event_type": "detection", "camera": "Porch", "image": "/api/x.jpg", "summary": "An unknown person"}
+    fire(hass, "event.porch", **base, lingering=60, lingering_since=since)
+    await hass.async_block_till_done()
+    assert not notify
+
+    fire(hass, "event.porch", **base, lingering=180, lingering_since=since, x=1)
+    await hass.async_block_till_done()
+    assert notify[0].data["title"] == "Porch: someone lingering"
+    assert notify[0].data["message"] == "An unknown person, there for 3 minutes."
+    fire(hass, "event.porch", **base, lingering=240, lingering_since=since, x=1, y=2)
+    await hass.async_block_till_done()
+    assert len(notify) == 1  # the same stay
+    later = dt_util.utcnow().isoformat()
+    fire(hass, "event.porch", **base, lingering=200, lingering_since=later, x=1, y=2, z=3)
+    await hass.async_block_till_done()
+    assert len(notify) == 2  # a new one

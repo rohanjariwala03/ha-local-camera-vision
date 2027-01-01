@@ -84,7 +84,8 @@ Every `detection` event carries `summary`, `people`, `uncertain`, `unknown_faces
 (`known`/`uncertain`/`unknown`/none), `matches`, `confidence`, `known_only`, `faces_to_teach` (unknown or
 uncertain faces `enroll_face` can learn from it; 0 without Pro), `detection_id`, `doorbell` and
 `at_the_door` (below; Pro, else none), `in_zone` (whether anything stood in the camera's
-[zone](#detection-zones); none without one),
+[zone](#detection-zones); none without one), `lingering` and `lingering_since` (how many seconds someone has
+been in view, and since when; 0 and none without Pro, see [Lingering](#lingering)),
 `provider`, `source` (`local`/`cloud`), `timestamp`, and `image`: a signed link to the annotated frame,
 valid 24 hours, for notifications.
 
@@ -120,6 +121,7 @@ Ready-made automations; import one, pick your camera and phone, save.
 | Daily digest | Pro. Once a day at the time you pick, one notification with the last 24 hours (the `digest` action). Skips quiet days unless you turn that off. | [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fdaily_digest.yaml) |
 | Custom alert with picture | Pro. A detection matching one of your [custom alerts](#custom-alerts), with the picture and a **Not this** button (`not_this_alert`). Something that stays in view is seen on every motion, so it alerts at most once per quiet period (1 h by default). | [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fcustom_alert.yaml) |
 | Package still there | Pro. A reminder when **Package waiting** has been on for a while (2 h by default). For RTSP and other Home Assistant cameras it can take a fresh look first and stay quiet if the package is gone; a Blink camera's picture is its last snapshot, so leave that empty for Blink. | [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fpackage_reminder.yaml) |
+| Someone lingering | Pro. Someone has stayed in view for a while (2 minutes by default), with the picture. Once per stay; see [Lingering](#lingering). | [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Flingering.yaml) |
 | Person alert with picture | A person on a camera, quiet when only family. A face it doesn't know gets a **This is…** button: type a name to teach it. When it names someone, **Not Alex** tells it that face wasn't Alex. | [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fperson_alert.yaml) |
 | Blink doorbell on the TV | A doorbell press plays the live view on a Cast TV that is on. | [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fdoorbell_on_tv.yaml) |
 
@@ -337,6 +339,47 @@ driveway, which is what **Not this** is for.
   in the scene descriptions and is better left to them.
 - It looks after motion, like the rest of smart detection: bins put out with no detection afterwards show up
   with the next one.
+
+## Lingering
+
+With [Pro](../README.md#free-and-pro), each detection says how long someone has been in view: `lingering` (seconds)
+and `lingering_since`. A stay is an unbroken run of the camera's detections that all show a person, none more than
+2 minutes apart; with an alert-only [zone](#detection-zones), only people inside it count. The first detection of
+a stay has `lingering: 0`. The **Someone lingering** blueprint notifies once per stay after the minutes you pick.
+
+It counts presence, not who: two visitors one right after the other are one stay. Cameras only look after motion,
+so someone standing perfectly still makes no new detections and the stay can look over.
+
+## Dashboard card
+
+Every dashboard can show a **Camera Vision** card; there is nothing to install. Add a card, pick **Camera Vision**
+(or *Manual* with the YAML below). It shows the newest detections with their pictures; tap one for the big picture.
+
+```yaml
+type: custom:camera-vision-card
+camera: camera.front_door   # optional: one camera
+limit: 12                   # optional: 1 to 50 tiles
+title: Front door           # optional
+```
+
+With Pro it adds a search box (the same as the [`search`](#search) action) and, for administrators, **This is…**
+under a stranger's face to teach it (`enroll_face` with the detection). Its data comes from the websocket command
+`blink_instant_events/detections` (`camera`, `limit`, `query`), which returns `pro` and `detections`, each with a
+signed `image` link valid 24 hours.
+
+## Asking Assist
+
+With Pro, Assist answers questions about your cameras from the stored detections (7 days), in English:
+
+| Ask | It says |
+| --- | --- |
+| "Who came to the door today?", "What did the cameras see today?" | today's [digest](#blueprints): "Today: 1 package (10:14 am). Alex (last 5:42 pm). 2 unknown visitors." |
+| "Did a package come?", "Any packages today?" | "Yes, 1 package: Front Door at 10:14 am." or "No packages today." |
+| "When did Alex get home?", "When was Alex last seen?" | "Alex was last seen on Front Door yesterday at 6:02 pm." (people and [known vehicles](#known-vehicles)) |
+| "Did the cameras see a red car?", "Search cameras for a ladder" | the best [search](#search) match and how many more |
+
+They are sentences for Home Assistant's own conversation agent, which tries them before its other sentences. With
+an AI agent, turn on **Prefer handling commands locally** in the voice assistant's settings.
 
 ## Raspberry Pi 5
 

@@ -2,6 +2,8 @@
   "domain": "blink_instant_events",
   "name": "Local Camera Vision",
   "after_dependencies": [
+    "conversation",
+    "frontend",
     "hassio",
     "media_source"
   ],
@@ -11,7 +13,8 @@
   "config_flow": true,
   "dependencies": [
     "ffmpeg",
-    "http"
+    "http",
+    "websocket_api"
   ],
   "documentation": "https://github.com/rohanjariwala03/ha-local-camera-vision",
   "integration_type": "hub",
@@ -25,5 +28,5 @@
     "blinkpy>=0.25.9",
     "firebase-messaging==0.4.5"
   ],
-  "version": "0.14.1"
+  "version": "0.15.0"
 }

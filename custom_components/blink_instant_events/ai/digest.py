@@ -5,10 +5,13 @@ Read from the stored detections (kept 7 days), so it costs nothing until it's as
 
 from __future__ import annotations
 
-from datetime import datetime
+from collections.abc import Iterable
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.util import dt as dt_util
+
+LINGER_GAP = timedelta(minutes=2)  # detections of a person this close together are one stay
 
 
 def _camera(row: dict[str, Any]) -> str:
@@ -34,7 +37,34 @@ def waiting_since(rows: list[dict[str, Any]]) -> str | None:
     return since
 
 
-def _clock(when: str, twelve_hour: bool) -> str:
+def _present(row: dict[str, Any]) -> bool:
+    return "person" in row["labels"] and row.get("in_zone") is not False
+
+
+def lingering_since(rows: Iterable[dict[str, Any]], row: dict[str, Any]) -> str | None:
+    """When the stay that `row` is part of began: someone in every detection of this camera, none far apart.
+
+    None when `row` shows nobody (or nobody inside an alert-only zone).
+    ponytail: presence, not identity; two visitors one after the other count as one stay, and someone
+    standing so still that motion stops makes no new detections, so the stay looks over.
+    """
+    if not _present(row):
+        return None
+    since = row["created_at"]
+    earlier = sorted(
+        (r for r in rows if _camera(r) == _camera(row) and r["created_at"] < since),
+        key=lambda r: r["created_at"],
+        reverse=True,
+    )
+    for other in earlier:
+        gap = datetime.fromisoformat(since) - datetime.fromisoformat(other["created_at"])
+        if not _present(other) or gap > LINGER_GAP:
+            break
+        since = other["created_at"]
+    return since
+
+
+def clock(when: str, twelve_hour: bool) -> str:
     local = dt_util.as_local(datetime.fromisoformat(when))
     if not twelve_hour:
         return f"{local.hour}:{local.minute:02d}"
@@ -65,10 +95,10 @@ def digest(rows: list[dict[str, Any]], since: datetime, twelve_hour: bool = True
 
     parts = []
     if packages:
-        times = ", ".join(_clock(row["created_at"], twelve_hour) for row in packages)
+        times = ", ".join(clock(row["created_at"], twelve_hour) for row in packages)
         parts.append(f"{_plural(len(packages), 'package')} ({times})")
     if people:
-        parts.append(", ".join(f"{name} (last {_clock(when, twelve_hour)})" for name, when in people.items()))
+        parts.append(", ".join(f"{name} (last {clock(when, twelve_hour)})" for name, when in people.items()))
     if unknown:
         parts.append(f"{_plural(unknown, 'unknown visitor')}" + (f", {seen_before} seen before" if seen_before else ""))
     if vehicles:

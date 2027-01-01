@@ -480,8 +480,12 @@ async def test_teach_from_detection(
     Image.new("RGB", (640, 360), "gray").save(picture, "JPEG")
     pipeline = config_entry.runtime_data.vision.pipeline
     source = config_entry.runtime_data.vision.source(mock_blink.cameras["Backyard"])
+    start = dt_util.utcnow() - timedelta(seconds=90)
+    first = await pipeline.async_analyze(source, "e" * 24, [picture.getvalue()], start)
+    assert (first["lingering"], first["lingering_since"]) == (0, start.isoformat())
     row = await pipeline.async_analyze(source, "a" * 24, [picture.getvalue()], dt_util.utcnow())
     assert row["faces_to_teach"] == 1
+    assert (row["lingering"], row["lingering_since"]) == (90, start.isoformat())  # the same stay
     answer = await hass.services.async_call(
         "blink_instant_events",
         "enroll_face",
@@ -516,7 +520,8 @@ async def test_teach_from_detection(
         blocking=True,
         return_response=True,
     )
-    assert [event["summary"] for event in events["calendar.backyard_visitors"]["events"]] == ["An unknown person"]
+    summaries = [event["summary"] for event in events["calendar.backyard_visitors"]["events"]]
+    assert summaries == ["An unknown person"] * 2  # the stay's first look too
 
 
 def test_zone() -> None:

@@ -7,8 +7,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
+from .ai.card import async_setup_card
 from .ai.services import async_setup_services as async_setup_ai_services
 from .ai.views import async_register_views
+from .ai.voice import async_setup_voice
 from .const import DOMAIN
 from .pro import async_watch as async_watch_pro
 from .providers.blink.tv import async_setup_services
@@ -22,6 +24,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_setup_services(hass)
     async_setup_ai_services(hass)
     async_register_views(hass)
+    async_setup_voice(hass)
+    await async_setup_card(hass)
     return True
 
 

@@ -37,6 +37,7 @@ from ..const import CONF_VISION_TOKEN, CONF_VISION_URL, DOMAIN, EVENT_DETECTION,
 from ..pro import is_pro
 from ..providers.base import CameraEvent, Source
 from .alerts import Alerts
+from .digest import lingering_since
 from .plates import Vehicles, matches
 from .search import mean_vector
 from .visitors import VISITOR_DAYS, Visitors
@@ -637,6 +638,9 @@ class Pipeline:
         if empty and not row["labels"]:
             row["summary"] = empty
         row["at_the_door"] = at_the_door(row) if doorbell and pro else None
+        since = lingering_since(self.rows.values(), row) if pro else None  # loitering is Pro
+        row["lingering_since"] = since
+        row["lingering"] = round((created - datetime.fromisoformat(since)).total_seconds()) if since else 0
         self.rows[key] = row
         self._prune()
         self.save_rows()
@@ -745,6 +749,8 @@ PUBLIC = (
     "vehicles",
     "alerts",
     "in_zone",
+    "lingering",
+    "lingering_since",
 )
 
 

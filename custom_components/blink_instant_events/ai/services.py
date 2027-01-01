@@ -155,6 +155,23 @@ async def _vision(hass: HomeAssistant, method: str, path: str, body: bytes | Non
         raise HomeAssistantError("Camera Vision answered something other than JSON") from err
 
 
+async def async_search(
+    hass: HomeAssistant, query: str, hours: float, limit: int, min_score: float = MIN_SCORE
+) -> list[tuple[float, dict[str, Any]]]:
+    """The stored detections of the last `hours` most like the sentence, best first (Pro: the caller checks)."""
+    pipeline = get_pipeline(hass)
+    await pipeline.async_load()
+    vector = unpack((await _vision(hass, "POST", "/text", json.dumps({"text": query}).encode()))["clip"])
+    since = (dt_util.utcnow() - timedelta(hours=hours)).isoformat()
+    rows = [row for row in pipeline.rows.values() if row["created_at"] >= since]
+    return await hass.async_add_executor_job(rank, vector, rows, limit, min_score)
+
+
+def signed_image(hass: HomeAssistant, key: str) -> str:
+    """A link to the detection's picture that works without a login for IMAGE_TTL (a phone, an <img>)."""
+    return async_sign_path(hass, f"{API}/{key}.jpg", IMAGE_TTL, use_content_user=True)
+
+
 def _camera_source(hass: HomeAssistant, entity_id: str) -> Source:
     """The camera behind an entity: one of ours (any entity of the camera's device), or one a local entry reads."""
     for entry in hass.config_entries.async_loaded_entries(DOMAIN):
@@ -271,20 +288,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="pro_search", translation_placeholders={"url": PRO_URL}
             )
-        pipeline = get_pipeline(hass)
-        await pipeline.async_load()
-        answer = await _vision(hass, "POST", "/text", json.dumps({"text": call.data["query"]}).encode())
-        query = unpack(answer["clip"])
-        since = (dt_util.utcnow() - timedelta(hours=call.data["hours"])).isoformat()
-        rows = [row for row in pipeline.rows.values() if row["created_at"] >= since]
-        found = await hass.async_add_executor_job(rank, query, rows, call.data["limit"], call.data["min_score"])
+        found = await async_search(
+            hass, call.data["query"], call.data["hours"], call.data["limit"], call.data["min_score"]
+        )
         return {
             "results": [
                 {k: row.get(k) for k in ("id", "camera", "created_at", "summary", "labels", "people")}
-                | {
-                    "score": score,
-                    "image": async_sign_path(hass, f"{API}/{row['id']}.jpg", IMAGE_TTL, use_content_user=True),
-                }
+                | {"score": score, "image": signed_image(hass, row["id"])}
                 for score, row in found
             ]
         }

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from custom_components.blink_instant_events.ai.digest import digest, package_arrivals, waiting_since
+from custom_components.blink_instant_events.ai.digest import digest, lingering_since, package_arrivals, waiting_since
 from homeassistant.util import dt as dt_util
 
 NOW = datetime(2026, 12, 22, 21, 0, tzinfo=dt_util.UTC)
@@ -60,3 +60,24 @@ def test_waiting_since() -> None:
     assert waiting_since([*rows, row(50, labels=("person",))]) is None
     assert waiting_since([*rows, row(50), row(40, labels=("package",))]) == row(40)["created_at"]
     assert waiting_since([]) is None
+
+
+def test_lingering_since() -> None:
+    """A stay runs back through this camera's detections of a person, until a gap or an empty one."""
+    person = ("person",)
+    rows = [
+        row(20, labels=person),  # before the gap
+        row(14, labels=person),
+        row(13, labels=()),  # nobody: the stay before ends here
+        row(12, labels=person),
+        row(11, labels=person, in_zone=False),  # outside an alert-only zone: not there
+        row(10, labels=person),
+        row(9, slug="drive", labels=()),  # another camera: no matter
+        row(8, labels=person),
+        row(7, labels=person, in_zone=True),
+    ]
+    assert lingering_since(rows, rows[-1]) == rows[5]["created_at"]
+    assert lingering_since(rows, rows[3]) == rows[3]["created_at"]
+    assert lingering_since(rows, rows[1]) == rows[1]["created_at"]  # 6 minutes from the one before
+    assert lingering_since(rows, rows[2]) is None
+    assert lingering_since(rows, rows[4]) is None
