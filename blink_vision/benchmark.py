@@ -36,6 +36,7 @@ def main() -> None:
     image = cv2.imread(path) if path else np.random.default_rng(0).integers(0, 255, (720, 1280, 3), np.uint8)
     if image is None:
         sys.exit(f"Can't read {path}")
+    server.load_settings()  # the add-on's options, detect_size among them
     server.load_models()
     threads = cv2.getNumThreads()
     print(f"{platform.machine()} {platform.processor() or ''}, {os.cpu_count()} CPUs, OpenCV {cv2.__version__}")
@@ -44,7 +45,7 @@ def main() -> None:
     print(f"faces: {len(found)}, objects: {len(server.objects(image))}, package: {server.package(image):.2f}")
     for label, call in (
         ("faces (YuNet + SFace)", lambda: server.faces(image)),
-        ("objects (YOLOX-S 640)", lambda: server.objects(image)),
+        (f"objects (YOLOX-S {server.SIZE})", lambda: server.objects(image)),
         ("package (CLIP, Pro)", lambda: server.package(image)),
         ("search query (CLIP text, Pro)", lambda: server.text_vector("a delivery person with a box")),
         ("plates (per frame, Pro)", lambda: server.plates(image, server.objects(image))),
@@ -53,6 +54,11 @@ def main() -> None:
         times = timed(runs, call)
         print(f"{label:24} median {statistics.median(times):7.1f} ms   worst {max(times):7.1f} ms")
     print("A Blink clip or a local event reads up to 10 frames; multiply 'one frame' by the frames per detection.")
+    print("Objects at each detect_size (the add-on option), to see what a smaller one saves and misses:")
+    for size in (640, 416, 320):
+        server.SIZE, (server.GRID, server.STRIDE) = size, server.anchor_grid(size)
+        times = timed(runs, lambda: server.objects(image))
+        print(f"  {size}: median {statistics.median(times):6.1f} ms, {len(server.objects(image))} objects found")
 
 
 if __name__ == "__main__":

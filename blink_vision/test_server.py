@@ -122,6 +122,16 @@ def test_token_and_settings(store: Path) -> None:
     assert server.SETTINGS["same_person"] == 0.42 and server.SETTINGS["uncertain_from"] == 0.30
 
 
+def test_detect_size() -> None:
+    """detect_size becomes a side YOLOX takes, and the anchor grid matches its outputs at that side."""
+    for asked, side in ((640, 640), (416, 416), (500, 480), (100, 320), (9999, 640)):
+        server.SETTINGS["detect_size"] = asked
+        assert server.detect_size() == side
+    grid, stride = server.anchor_grid(416)
+    assert grid.shape == (3549, 2) and stride.shape == (3549, 1)  # 52² + 26² + 13², YOLOX's rows at 416
+    assert grid[-1].tolist() == [12, 12] and stride[-1, 0] == 32
+
+
 @pytest.fixture
 def api(monkeypatch: pytest.MonkeyPatch) -> Any:
     """The HTTP server on a free port, token "t0k"."""
