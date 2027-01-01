@@ -92,7 +92,12 @@ Or import a ready-made one:
 - **Daily digest** (Pro): one evening notification, "2 packages (10:14 am, 2:30 pm). Alex (last 5:42 pm). 3 unknown visitors, 1 seen before." [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fdaily_digest.yaml)
 - **Package still there** (Pro): a reminder when a package has waited at the door for a while. [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fpackage_reminder.yaml)
 - **Custom alert with picture** (Pro): your own alerts in plain words, "garbage bins at the curb", "the garage door is open". [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fcustom_alert.yaml)
+- **Someone lingering** (Pro): someone has stayed in view for a few minutes. [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Flingering.yaml)
 - **Blink doorbell on the TV**. [![Import this blueprint.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frohanjariwala03%2Fha-local-camera-vision%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Flocal_camera_vision%2Fdoorbell_on_tv.yaml)
+
+See them on a dashboard with the **Camera Vision** card (no install: add a card, pick Camera Vision), and
+with Pro ask Assist "who came to the door today?" or "when did Alex get home?"
+([card](docs/reference.md#dashboard-card), [voice](docs/reference.md#asking-assist)).
 
 Street traffic setting it off? Give the camera a [detection zone](docs/reference.md#detection-zones). Each
 camera also gets a **Visitors** calendar (who came when; Pro) and `person`, `known_person`, `uncertain_identity`, `vehicle`, `pet` and (Pro) `package`, `package_waiting` and `known_vehicle` sensors, plus one per custom alert. Home
@@ -131,6 +136,9 @@ extras on top of smart detection.
 | | Search detections in plain words: "a delivery person with a box", "a red car" |
 | | Known vehicles by number plate: "Alex's car", and a `known_vehicle` sensor |
 | | Custom alerts in plain words: "garbage bins at the curb", a sensor per camera, and a **Not this** button |
+| The **Camera Vision** dashboard card | Search and **This is…** in the card |
+| | Ask Assist: "Who came to the door today?", "When did Alex get home?", "Did a package come?" |
+| | "Someone lingering": someone in view for a few minutes, and the blueprint |
 
 Already set up before Pro existed? You keep all of it, no key needed. One key covers every camera in
 your Home Assistant: paste it in any camera's **Configure** form, under **Pro license key**. It's checked

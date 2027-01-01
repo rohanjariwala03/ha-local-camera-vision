@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.15.0
+
+- **Camera Vision card.** A dashboard card with the newest detections and their pictures, served by the
+  integration, so there is nothing to install: add a card and pick **Camera Vision** (`custom:camera-vision-card`,
+  with optional `camera`, `limit` and `title`). With Pro it has a search box and, for administrators, **This is…**
+  under a stranger's face. Its data comes from the new `blink_instant_events/detections` websocket command.
+- **Ask Assist** (Pro). "Who came to the door today?", "Did a package come?", "When did Alex get home?" and
+  "Did the cameras see a red car?" answer from the stored detections, as sentences for Home Assistant's own
+  conversation agent (English).
+- **Someone lingering** (Pro). Each detection carries `lingering` (seconds someone has been in view) and
+  `lingering_since`: an unbroken run of the camera's detections that all show a person, none more than 2 minutes
+  apart, and inside an alert-only zone if the camera has one. The new **Someone lingering** blueprint notifies once
+  per stay after the minutes you pick.
+
 ## 0.14.1
 
 - **Zones for alerts only** (issue #66). `set_zone` takes `alert_only: true`: detection, faces and recording

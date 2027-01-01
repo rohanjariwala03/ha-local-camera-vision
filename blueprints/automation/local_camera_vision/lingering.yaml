@@ -1,0 +1,65 @@
+blueprint:
+  name: Someone lingering (Pro)
+  description: >-
+    A phone notification with the picture when someone has stayed in view for a while: every detection of
+    the camera showed a person, none more than 2 minutes apart, for at least this long. With an alert-only
+    zone, only people inside it count. Once per stay. Cameras only look after motion, so someone standing
+    perfectly still can end the stay early. Needs Local Camera Vision Pro.
+  domain: automation
+  source_url: https://github.com/rohanjariwala03/ha-local-camera-vision/blob/main/blueprints/automation/local_camera_vision/lingering.yaml
+  input:
+    cameras:
+      name: Cameras
+      description: The cameras' event entities, e.g. event.front_door_blink_event or event.porch_event.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - integration: blink_instant_events
+              domain: event
+    minutes:
+      name: After
+      description: How long someone stays before the notification.
+      default: 2
+      selector:
+        number:
+          min: 1
+          max: 60
+          step: 1
+          unit_of_measurement: min
+    phone:
+      name: Phone
+      description: The phone (Home Assistant app) to notify.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+
+mode: single
+
+triggers:
+  - trigger: state
+    entity_id: !input cameras
+    not_from: unavailable
+
+variables:
+  phone: !input phone
+  notify: "notify.mobile_app_{{ device_attr(phone, 'name') | slugify }}"
+  minutes: !input minutes
+  seen: "{{ trigger.to_state.attributes }}"
+
+conditions:
+  - "{{ seen.event_type == 'detection' and (seen.lingering or 0) >= minutes * 60 }}"
+  # Once per stay: not if this automation already ran since the stay began.
+  - >-
+    {{ this.attributes.last_triggered is none
+       or this.attributes.last_triggered < as_datetime(seen.lingering_since) }}
+
+actions:
+  - action: "{{ notify }}"
+    data:
+      title: "{{ seen.camera }}: someone lingering"
+      message: >-
+        {{ seen.summary }}, there for {{ (seen.lingering / 60) | round(0) | int }} minutes.
+      data:
+        image: "{{ seen.image }}"
